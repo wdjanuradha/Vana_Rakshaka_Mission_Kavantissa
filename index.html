@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d2217" />
+  <title>Vana Rakshaka: Legacy of Kavantissa | වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="game-container" aria-label="3D Game Canvas"></div>
+
+  <!-- Subtle Crosshair (visible in FPV on foot) -->
+  <div id="crosshair" class="hidden" aria-hidden="true">
+    <span class="dot"></span>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" class="hud-layer hidden">
+    <!-- Left: Officer / Mode Badge + FPS -->
+    <div class="hud-left-cluster">
+      <div class="glass-pill badge-status">
+        <span class="status-icon" id="mode-icon">🥾</span>
+        <div class="status-text">
+          <div class="status-title" id="mode-label" data-i18n="modeFoot">On Foot</div>
+          <div class="status-sub" id="location-label" data-i18n="locBeatOffice">Beat Office Outpost</div>
+        </div>
+      </div>
+
+      <div class="glass-pill speed-pill hidden" id="speed-pill">
+        <span id="speed-value">0</span>
+        <span class="speed-unit">km/h</span>
+      </div>
+
+      <div class="glass-pill fps-pill hidden" id="fps-pill">
+        <span id="fps-value">60</span> FPS
+      </div>
+    </div>
+
+    <!-- Center: Mini Compass & Objective Banner -->
+    <div class="hud-center-cluster">
+      <div class="glass-panel compass-bar" aria-label="Compass">
+        <div class="compass-track" id="compass-track"></div>
+        <div class="compass-needle"></div>
+      </div>
+      <div class="glass-pill objective-banner" id="objective-banner">
+        <span class="obj-dot"></span>
+        <span id="objective-text" data-i18n="objPatrol">Patrol the sanctuary on foot or by 4x4 Jeep — explore the Wewa &amp; Ancient Ruins</span>
+      </div>
+    </div>
+
+    <!-- Right: Action Toggles (Day/Night, Lang, Audio, Settings) -->
+    <div class="hud-right-cluster">
+      <button id="btn-daynight" class="glass-btn" type="button" title="Toggle Day / Night (N)">
+        <span id="daynight-icon">☀️</span>
+        <span class="btn-label" id="daynight-label" data-i18n="dayLabel">Day</span>
+      </button>
+
+      <button id="btn-lang" class="glass-btn" type="button" title="Switch Language">
+        <span id="lang-label">සිං</span>
+      </button>
+
+      <button id="btn-cam-top" class="glass-btn" type="button" title="Camera Mode (V)">
+        <span>👁️</span>
+        <span class="btn-label" id="cam-mode-label">TPV</span>
+      </button>
+
+      <button id="btn-settings" class="glass-btn icon-only" type="button" title="Settings">
+        ⚙️
+      </button>
+    </div>
+  </header>
+
+  <!-- Context Interaction Prompt (Enter / Exit Jeep) -->
+  <div id="interact-prompt" class="hud-layer hidden">
+    <button id="btn-interact-prompt" class="glass-cta interact-btn" type="button">
+      <span class="interact-icon" id="interact-icon">🚙</span>
+      <span id="interact-text" data-i18n="enterJeep">Enter Jeep</span>
+      <kbd class="key-badge">E</kbd>
+    </button>
+  </div>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="hud-layer" aria-live="polite"></div>
+
+  <!-- Desktop Key Hints Bar (Bottom-left on desktop) -->
+  <div id="desktop-hints" class="hud-layer hidden">
+    <div class="glass-pill hints-strip" id="hints-text">
+      <span><kbd>WASD</kbd> <em data-i18n="hintMove">Move</em></span>
+      <span><kbd>Mouse</kbd> <em data-i18n="hintLook">Look</em></span>
+      <span><kbd>V</kbd> <em data-i18n="hintCam">Cam</em></span>
+      <span><kbd>E</kbd> <em data-i18n="hintJeep">Jeep</em></span>
+      <span><kbd>F</kbd> <em data-i18n="hintLight">Torch/Lights</em></span>
+      <span><kbd>H</kbd> <em data-i18n="hintHorn">Horn</em></span>
+      <span><kbd>Space</kbd> <em data-i18n="hintJumpBrake">Jump/Brake</em></span>
+      <span><kbd>N</kbd> <em data-i18n="hintTime">Day/Night</em></span>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls Overlay -->
+  <div id="touch-controls" class="hud-layer hidden">
+    <!-- Left Virtual Joystick -->
+    <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
+      <div class="joystick-base" id="joystick-base">
+        <div class="joystick-knob" id="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Right Tactile Circular Action Buttons -->
+    <div class="touch-actions" aria-label="Action Controls">
+      <div class="touch-row">
+        <button id="touch-cam" class="touch-btn small" type="button" aria-label="Toggle Camera">
+          <span class="t-icon">👁️</span>
+          <span class="t-text" data-i18n="btnCam">CAM</span>
+        </button>
+        <button id="touch-torch" class="touch-btn small" type="button" aria-label="Toggle Torch or Headlights">
+          <span class="t-icon">🔦</span>
+          <span class="t-text" data-i18n="btnLight">LIGHT</span>
+        </button>
+      </div>
+
+      <div class="touch-row">
+        <button id="touch-horn" class="touch-btn small hidden" type="button" aria-label="Horn">
+          <span class="t-icon">📢</span>
+          <span class="t-text" data-i18n="btnHorn">HORN</span>
+        </button>
+        <button id="touch-jeep" class="touch-btn accent hidden" type="button" aria-label="Enter or Exit Jeep">
+          <span class="t-icon">🚙</span>
+          <span class="t-text" id="touch-jeep-label" data-i18n="btnEnter">ENTER</span>
+        </button>
+      </div>
+
+      <div class="touch-row">
+        <button id="touch-jump" class="touch-btn primary" type="button" aria-label="Jump or Handbrake">
+          <span class="t-icon" id="touch-jump-icon">⬆️</span>
+          <span class="t-text" id="touch-jump-label" data-i18n="btnJump">JUMP</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="glass-panel modal-card">
+      <div class="modal-header">
+        <h2 id="settings-title" data-i18n="settingsTitle">Patrol Settings</h2>
+        <button id="btn-close-settings" class="glass-btn icon-only" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <label for="select-quality" data-i18n="setQuality">Graphics Quality</label>
+          <select id="select-quality" class="glass-select">
+            <option value="low" data-i18n="qualLow">Low (Max Battery / FPS)</option>
+            <option value="medium" selected data-i18n="qualMed">Medium (Balanced)</option>
+            <option value="high" data-i18n="qualHigh">High (Detailed Shadows)</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label for="toggle-audio" data-i18n="setAudio">Jungle Audio &amp; Engine</label>
+          <input id="toggle-audio" type="checkbox" class="glass-toggle" checked />
+        </div>
+
+        <div class="setting-row">
+          <label for="select-touch" data-i18n="setTouch">Touch Controls</label>
+          <select id="select-touch" class="glass-select">
+            <option value="auto" selected data-i18n="optAuto">Auto Detect</option>
+            <option value="on" data-i18n="optOn">Always On</option>
+            <option value="off" data-i18n="optOff">Off</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <label for="toggle-fps" data-i18n="setFps">Show FPS Counter</label>
+          <input id="toggle-fps" type="checkbox" class="glass-toggle" />
+        </div>
+
+        <div class="setting-row">
+          <label data-i18n="setReset">Stuck? Return to Outpost</label>
+          <button id="btn-reset-pos" class="glass-btn danger-soft" type="button" data-i18n="btnReset">Reset to Beat Office</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start / Title Screen Overlay -->
+  <div id="start-screen" class="start-overlay">
+    <div class="start-card glass-panel">
+      <div class="start-top-row">
+        <span class="phase-tag">PHASE 1 · DWC PATROL SANDBOX</span>
+        <button id="btn-start-lang" class="glass-btn" type="button">සිංහල / EN</button>
+      </div>
+
+      <div class="title-block">
+        <div class="emblem">🌿</div>
+        <h1 class="game-title" data-i18n="gameTitle">Vana Rakshaka</h1>
+        <p class="game-subtitle" data-i18n="gameSubtitle">Legacy of Kavantissa</p>
+        <p class="sinhala-tagline" data-i18n="gameTagline">වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම</p>
+      </div>
+
+      <p class="start-desc" data-i18n="startDesc">
+        Step into the boots of a Sri Lankan Department of Wildlife Conservation officer. Patrol the dry-zone sanctuary on foot or drive your 4x4 Wildlife Patrol Jeep along red-earth tracks, explore the scenic wewa reservoir, and test day &amp; night field operations.
+      </p>
+
+      <div class="feature-grid">
+        <div class="feature-chip"><span>🚙</span> <span data-i18n="featJeep">Drivable 4x4 Jeep (E)</span></div>
+        <div class="feature-chip"><span>👁️</span> <span data-i18n="featCam">TPV ↔ FPV Camera (V)</span></div>
+        <div class="feature-chip"><span>🔦</span> <span data-i18n="featTorch">Torch &amp; Headlights (F)</span></div>
+        <div class="feature-chip"><span>🌙</span> <span data-i18n="featCycle">Day / Night Cycle (N)</span></div>
+      </div>
+
+      <div class="start-actions">
+        <button id="btn-start-game" class="glass-cta start-btn" type="button" data-i18n="btnStart">
+          Start Patrol
+        </button>
+      </div>
+
+      <p class="start-footnote" data-i18n="startFoot">
+        Desktop: WASD + Mouse Drag / Click · Mobile: Virtual Joystick + Touch Look
+      </p>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
