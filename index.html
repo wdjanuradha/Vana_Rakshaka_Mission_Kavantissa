@@ -3,26 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d2217" />
-  <title>Vana Rakshaka: Legacy of Kavantissa | වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම</title>
+  <meta name="theme-color" content="#0b1d13" />
+  <title>වනරක්ෂක | VANA RAKSHAKA — Legacy of Kavantissa</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="style.css" />
 
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
       }
     }
   </script>
 </head>
 <body>
   <!-- 3D Viewport -->
-  <div id="game-container" aria-label="3D Game Canvas"></div>
+  <div id="game-container" aria-label="3D Sanctuary Viewport"></div>
 
   <!-- Subtle Crosshair (visible in FPV on foot) -->
   <div id="crosshair" class="hidden" aria-hidden="true">
@@ -31,12 +32,12 @@
 
   <!-- Top HUD Bar -->
   <header id="hud-top" class="hud-layer hidden">
-    <!-- Left: Officer / Mode Badge + FPS -->
+    <!-- Top-Left: Officer / Vehicle Status + Speed + FPS -->
     <div class="hud-left-cluster">
       <div class="glass-pill badge-status">
         <span class="status-icon" id="mode-icon">🥾</span>
         <div class="status-text">
-          <div class="status-title" id="mode-label" data-i18n="modeFoot">On Foot</div>
+          <div class="status-title" id="mode-label" data-i18n="modeFoot">On Foot · DWC Officer</div>
           <div class="status-sub" id="location-label" data-i18n="locBeatOffice">Beat Office Outpost</div>
         </div>
       </div>
@@ -51,41 +52,59 @@
       </div>
     </div>
 
-    <!-- Center: Mini Compass & Objective Banner -->
+    <!-- Top-Center: Compass Strip & Active Mission Objective Banner -->
     <div class="hud-center-cluster">
       <div class="glass-panel compass-bar" aria-label="Compass">
         <div class="compass-track" id="compass-track"></div>
         <div class="compass-needle"></div>
       </div>
+
       <div class="glass-pill objective-banner" id="objective-banner">
-        <span class="obj-dot"></span>
-        <span id="objective-text" data-i18n="objPatrol">Patrol the sanctuary on foot or by 4x4 Jeep — explore the Wewa &amp; Ancient Ruins</span>
+        <span class="obj-dot" id="obj-dot"></span>
+        <span class="obj-step-tag" id="objective-step-tag">STEP 1/4</span>
+        <span id="objective-text" data-i18n="objDefault">Board the 4x4 Wildlife Patrol Jeep</span>
+        <span class="obj-dist-badge" id="objective-distance">--m</span>
       </div>
     </div>
 
-    <!-- Right: Action Toggles (Day/Night, Lang, Audio, Settings) -->
+    <!-- Top-Right: Action Toggles + Circular Tactical Radar Minimap -->
     <div class="hud-right-cluster">
-      <button id="btn-daynight" class="glass-btn" type="button" title="Toggle Day / Night (N)">
-        <span id="daynight-icon">☀️</span>
-        <span class="btn-label" id="daynight-label" data-i18n="dayLabel">Day</span>
-      </button>
+      <div class="hud-btn-strip">
+        <button id="btn-daynight" class="glass-btn" type="button" title="Toggle Day / Night (N)">
+          <span id="daynight-icon">☀️</span>
+          <span class="btn-label" id="daynight-label" data-i18n="dayLabel">Day</span>
+        </button>
 
-      <button id="btn-lang" class="glass-btn" type="button" title="Switch Language">
-        <span id="lang-label">සිං</span>
-      </button>
+        <button id="btn-lang" class="glass-btn" type="button" title="Switch Language">
+          <span id="lang-label">සිං</span>
+        </button>
 
-      <button id="btn-cam-top" class="glass-btn" type="button" title="Camera Mode (V)">
-        <span>👁️</span>
-        <span class="btn-label" id="cam-mode-label">TPV</span>
-      </button>
+        <button id="btn-cam-top" class="glass-btn" type="button" title="Camera Mode (V)">
+          <span>👁️</span>
+          <span class="btn-label" id="cam-mode-label">TPV</span>
+        </button>
 
-      <button id="btn-settings" class="glass-btn icon-only" type="button" title="Settings">
-        ⚙️
-      </button>
+        <button id="btn-voice-mute" class="glass-btn icon-only" type="button" title="Mute / Unmute Voice & Audio">
+          <span id="voice-mute-icon">🔊</span>
+        </button>
+
+        <button id="btn-settings" class="glass-btn icon-only" type="button" title="Settings">
+          ⚙️
+        </button>
+      </div>
+
+      <!-- Circular Tactical Radar Minimap -->
+      <div class="minimap-shell" id="minimap-shell" aria-label="Tactical Radar Minimap">
+        <canvas id="minimap-canvas" width="160" height="160"></canvas>
+        <div class="minimap-ring-overlay">
+          <span class="mm-n">N</span>
+        </div>
+        <div class="minimap-dist-pill" id="minimap-dist">-- m</div>
+      </div>
     </div>
   </header>
 
-  <!-- Context Interaction Prompt (Enter / Exit Jeep) -->
+  <!-- Context Interaction Prompt (Enter/Exit Jeep or Inspect Mission Target) -->
   <div id="interact-prompt" class="hud-layer hidden">
     <button id="btn-interact-prompt" class="glass-cta interact-btn" type="button">
       <span class="interact-icon" id="interact-icon">🚙</span>
@@ -94,33 +113,65 @@
     </button>
   </div>
 
+  <!-- Walkie-Talkie Radio Comms Subtitle Box -->
+  <section id="radio-comms" class="hud-layer radio-comms hidden" aria-live="polite">
+    <div class="glass-panel radio-card">
+      <div class="radio-header">
+        <div class="radio-speaker-badge">
+          <span class="radio-speaker-icon" id="radio-speaker-icon">📻</span>
+          <span class="radio-speaker-name" id="radio-speaker-name">HQ Control</span>
+          <span class="radio-ch-tag">CH-04</span>
+        </div>
+        <div class="radio-waveform" id="radio-waveform" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <p class="radio-text-main" id="radio-text-main"></p>
+      <p class="radio-text-sub" id="radio-text-sub"></p>
+    </div>
+  </section>
+
+  <!-- Stage 1 Complete Banner -->
+  <div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="glass-panel complete-card">
+      <div class="complete-badge">🏆 STAGE 1 COMPLETE</div>
+      <h2 id="complete-title" data-i18n="completeTitle">Patrol Check Complete</h2>
+      <p class="complete-sub" id="complete-sub" data-i18n="completeSub">Ready for Rescue Ops — Phase 2 Wildlife Missions Unlocked Next</p>
+      <p class="complete-desc" id="complete-desc" data-i18n="completeDesc">
+        Fresh elephant tracks logged at Kavantissa Wewa Overlook and transmitted to DWC HQ. Continue free patrol across the sanctuary or test Night Ops.
+      </p>
+      <div class="complete-actions">
+        <button id="btn-continue-patrol" class="glass-cta" type="button" data-i18n="btnContinue">Continue Free Patrol</button>
+        <button id="btn-replay-mission" class="glass-btn" type="button" data-i18n="btnReplay">Replay Stage 1</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Banner -->
   <div id="toast-container" class="hud-layer" aria-live="polite"></div>
 
-  <!-- Desktop Key Hints Bar (Bottom-left on desktop) -->
+  <!-- Desktop Key Hints Bar -->
   <div id="desktop-hints" class="hud-layer hidden">
-    <div class="glass-pill hints-strip" id="hints-text">
+    <div class="glass-pill hints-strip">
       <span><kbd>WASD</kbd> <em data-i18n="hintMove">Move</em></span>
       <span><kbd>Mouse</kbd> <em data-i18n="hintLook">Look</em></span>
       <span><kbd>V</kbd> <em data-i18n="hintCam">Cam</em></span>
-      <span><kbd>E</kbd> <em data-i18n="hintJeep">Jeep</em></span>
-      <span><kbd>F</kbd> <em data-i18n="hintLight">Torch/Lights</em></span>
+      <span><kbd>E</kbd> <em data-i18n="hintInteract">Interact / Jeep</em></span>
+      <span><kbd>F</kbd> <em data-i18n="hintLight">Torch / Lights</em></span>
       <span><kbd>H</kbd> <em data-i18n="hintHorn">Horn</em></span>
-      <span><kbd>Space</kbd> <em data-i18n="hintJumpBrake">Jump/Brake</em></span>
-      <span><kbd>N</kbd> <em data-i18n="hintTime">Day/Night</em></span>
+      <span><kbd>Space</kbd> <em data-i18n="hintJumpBrake">Jump / Brake</em></span>
+      <span><kbd>N</kbd> <em data-i18n="hintTime">Day / Night</em></span>
     </div>
   </div>
 
   <!-- Mobile Touch Controls Overlay -->
   <div id="touch-controls" class="hud-layer hidden">
-    <!-- Left Virtual Joystick -->
     <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
       <div class="joystick-base" id="joystick-base">
         <div class="joystick-knob" id="joystick-knob"></div>
       </div>
     </div>
 
-    <!-- Right Tactile Circular Action Buttons -->
     <div class="touch-actions" aria-label="Action Controls">
       <div class="touch-row">
         <button id="touch-cam" class="touch-btn small" type="button" aria-label="Toggle Camera">
@@ -138,8 +189,8 @@
           <span class="t-icon">📢</span>
           <span class="t-text" data-i18n="btnHorn">HORN</span>
         </button>
-        <button id="touch-jeep" class="touch-btn accent hidden" type="button" aria-label="Enter or Exit Jeep">
-          <span class="t-icon">🚙</span>
+        <button id="touch-jeep" class="touch-btn accent hidden" type="button" aria-label="Interact or Enter/Exit Jeep">
+          <span class="t-icon" id="touch-jeep-icon">🚙</span>
           <span class="t-text" id="touch-jeep-label" data-i18n="btnEnter">ENTER</span>
         </button>
       </div>
@@ -165,15 +216,19 @@
         <div class="setting-row">
           <label for="select-quality" data-i18n="setQuality">Graphics Quality</label>
           <select id="select-quality" class="glass-select">
-            <option value="low" data-i18n="qualLow">Low (Max Battery / FPS)</option>
-            <option value="medium" selected data-i18n="qualMed">Medium (Balanced)</option>
-            <option value="high" data-i18n="qualHigh">High (Detailed Shadows)</option>
+            <option value="high" selected data-i18n="qualHigh">High (2048 Shadows + Lush Grass)</option>
+            <option value="performance" data-i18n="qualPerf">Performance (Battery / Older Phones)</option>
           </select>
         </div>
 
         <div class="setting-row">
           <label for="toggle-audio" data-i18n="setAudio">Jungle Audio &amp; Engine</label>
           <input id="toggle-audio" type="checkbox" class="glass-toggle" checked />
+        </div>
+
+        <div class="setting-row">
+          <label for="toggle-voice" data-i18n="setVoice">Walkie-Talkie Radio Voice</label>
+          <input id="toggle-voice" type="checkbox" class="glass-toggle" checked />
         </div>
 
         <div class="setting-row">
@@ -198,40 +253,50 @@
     </div>
   </div>
 
-  <!-- Start / Title Screen Overlay -->
+  <!-- Cinematic Golden-Hour Start Screen Overlay -->
   <div id="start-screen" class="start-overlay">
     <div class="start-card glass-panel">
       <div class="start-top-row">
-        <span class="phase-tag">PHASE 1 · DWC PATROL SANDBOX</span>
-        <button id="btn-start-lang" class="glass-btn" type="button">සිංහල / EN</button>
+        <span class="phase-tag">SRI LANKA DWC · STAGE 1 PATROL</span>
+        <div class="start-lang-switch" role="group" aria-label="Language">
+          <button id="btn-lang-si" class="seg-btn" type="button">සිංහල</button>
+          <button id="btn-lang-en" class="seg-btn active" type="button">English</button>
+        </div>
       </div>
 
       <div class="title-block">
         <div class="emblem">🌿</div>
-        <h1 class="game-title" data-i18n="gameTitle">Vana Rakshaka</h1>
-        <p class="game-subtitle" data-i18n="gameSubtitle">Legacy of Kavantissa</p>
-        <p class="sinhala-tagline" data-i18n="gameTagline">වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම</p>
+        <h1 class="game-title">වනරක්ෂක <span class="title-sep">|</span> VANA RAKSHAKA</h1>
+        <p class="game-subtitle" data-i18n="gameSubtitle">Legacy of Kavantissa · කාවන්තිස්ස උපහාර මෙහෙයුම</p>
       </div>
 
       <p class="start-desc" data-i18n="startDesc">
-        Step into the boots of a Sri Lankan Department of Wildlife Conservation officer. Patrol the dry-zone sanctuary on foot or drive your 4x4 Wildlife Patrol Jeep along red-earth tracks, explore the scenic wewa reservoir, and test day &amp; night field operations.
+        Report for Golden Hour field patrol across a Sri Lankan dry-zone sanctuary. Drive your 4x4 Wildlife Patrol Jeep along red-earth trails, hike deep jungle paths on foot, follow live GPS radar waypoints, and receive HQ radio briefings.
       </p>
 
+      <div class="start-quality-row">
+        <span class="qual-label" data-i18n="startQualLabel">Graphics Preset:</span>
+        <div class="start-lang-switch" role="group" aria-label="Graphics Quality">
+          <button id="btn-qual-high" class="seg-btn active" type="button" data-i18n="qualBtnHigh">High</button>
+          <button id="btn-qual-perf" class="seg-btn" type="button" data-i18n="qualBtnPerf">Performance</button>
+        </div>
+      </div>
+
       <div class="feature-grid">
-        <div class="feature-chip"><span>🚙</span> <span data-i18n="featJeep">Drivable 4x4 Jeep (E)</span></div>
-        <div class="feature-chip"><span>👁️</span> <span data-i18n="featCam">TPV ↔ FPV Camera (V)</span></div>
-        <div class="feature-chip"><span>🔦</span> <span data-i18n="featTorch">Torch &amp; Headlights (F)</span></div>
-        <div class="feature-chip"><span>🌙</span> <span data-i18n="featCycle">Day / Night Cycle (N)</span></div>
+        <div class="feature-chip"><span>🚙</span> <span data-i18n="featJeep">4x4 Patrol Jeep (E)</span></div>
+        <div class="feature-chip"><span>📡</span> <span data-i18n="featRadar">Live Radar &amp; GPS</span></div>
+        <div class="feature-chip"><span>📻</span> <span data-i18n="featRadio">Bilingual Radio Comms</span></div>
+        <div class="feature-chip"><span>👁️</span> <span data-i18n="featCam">TPV ↔ FPV View (V)</span></div>
       </div>
 
       <div class="start-actions">
         <button id="btn-start-game" class="glass-cta start-btn" type="button" data-i18n="btnStart">
-          Start Patrol
+          මෙහෙයුම අරඹන්න / START PATROL
         </button>
       </div>
 
       <p class="start-footnote" data-i18n="startFoot">
-        Desktop: WASD + Mouse Drag / Click · Mobile: Virtual Joystick + Touch Look
+        Desktop: WASD + Mouse Drag · Mobile: Virtual Joystick + Touch Look · Press N for Night Ops
       </p>
     </div>
   </div>

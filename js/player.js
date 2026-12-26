@@ -1,8 +1,10 @@
-// Playable Sri Lankan Department of Wildlife Conservation (DWC) Field Officer
-// Procedural articulated low-poly 3D character with olive-khaki uniform, bush hat,
-// cargo pants, jungle boots, backpack, belt walkie-talkie, and toggleable flashlight.
+// Upgraded Organic Sri Lankan DWC Field Officer
+// Sculpted with CapsuleGeometry & LatheGeometry (zero blocky cubes),
+// procedural PBR twill uniform weave, curved wide-brim bush hat, utility belt + walkie-talkie,
+// backpack, toggleable tactical flashlight, smooth animations, and optional .glb model swap hook.
 
 import * as THREE from 'three';
+import { createFabricWeavePBR, tryLoadOptionalGLB } from './textures.js';
 
 export class WildlifeOfficer {
   constructor(scene, world, audio) {
@@ -13,9 +15,9 @@ export class WildlifeOfficer {
     this.root = new THREE.Group();
     this.position = this.root.position;
     this.velocity = new THREE.Vector3();
-    this.yaw = Math.PI * 0.42; // Faces parked patrol jeep at startup
+    this.yaw = Math.PI * 0.61;
     this.radius = 0.45;
-    this.eyeHeight = 1.62;
+    this.eyeHeight = 1.63;
 
     this.isGrounded = true;
     this.inJeep = false;
@@ -27,9 +29,10 @@ export class WildlifeOfficer {
     this.idleTime = 0;
     this.currentSpeed = 0;
 
-    this._buildCharacterMesh();
+    this._buildOrganicCharacterMesh();
     this._buildTorchSystem();
     this._buildFpvViewmodel();
+    this._trySwapOptionalGLB();
 
     this.scene.add(this.root);
     this.resetToBeatOffice();
@@ -41,235 +44,303 @@ export class WildlifeOfficer {
     const sy = this.world.getHeightAt(sx, sz);
     this.position.set(sx, sy, sz);
     this.velocity.set(0, 0, 0);
-    this.yaw = Math.PI * 0.58;
+    this.yaw = Math.PI * 0.61;
     this.root.rotation.set(0, this.yaw, 0);
   }
 
-  _buildCharacterMesh() {
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0x6b7546, roughness: 0.85, flatShading: true });
-    const collarMat = new THREE.MeshStandardMaterial({ color: 0x566037, roughness: 0.85, flatShading: true });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x353d2f, roughness: 0.9, flatShading: true });
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x261f19, roughness: 0.82, flatShading: true });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0x9c6b47, roughness: 0.78, flatShading: true });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1a18, roughness: 0.9 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0x5c663d, roughness: 0.88, flatShading: true });
-    const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x2a4524, roughness: 0.85 });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x4b5336, roughness: 0.9, flatShading: true });
-    const beltMat = new THREE.MeshStandardMaterial({ color: 0x2a221b, roughness: 0.7 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b252, metalness: 0.65, roughness: 0.35 });
-    const radioMat = new THREE.MeshStandardMaterial({ color: 0x222628, roughness: 0.6 });
+  async _trySwapOptionalGLB() {
+    const gltf = await tryLoadOptionalGLB('assets/models/officer.glb');
+    if (!gltf) return;
+    this.customModel = gltf.scene;
+    // Normalize height ~1.78m and swap cleanly into bodyGroup
+    const box = new THREE.Box3().setFromObject(this.customModel);
+    const h = box.max.y - box.min.y || 1.78;
+    const scale = 1.78 / h;
+    this.customModel.scale.setScalar(scale);
+    this.customModel.position.y = -box.min.y * scale;
+    this.hips.visible = false;
+    this.bodyGroup.add(this.customModel);
+  }
 
-    // Body container (hips pivot)
+  _buildOrganicCharacterMesh() {
+    const shirtPBR = createFabricWeavePBR('#6d7747');
+    const pantsPBR = createFabricWeavePBR('#363f30');
+    const hatPBR = createFabricWeavePBR('#5c663c');
+
+    const shirtMat = new THREE.MeshStandardMaterial({
+      map: shirtPBR.map,
+      bumpMap: shirtPBR.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.86,
+    });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0x535e35, roughness: 0.86 });
+    const pantsMat = new THREE.MeshStandardMaterial({
+      map: pantsPBR.map,
+      bumpMap: pantsPBR.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.9,
+    });
+    const hatMat = new THREE.MeshStandardMaterial({
+      map: hatPBR.map,
+      bumpMap: hatPBR.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.88,
+      side: THREE.DoubleSide,
+    });
+    const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x264121, roughness: 0.82 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x261e18, roughness: 0.72 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x9b6a46, roughness: 0.68 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1816, roughness: 0.88 });
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x495236, roughness: 0.88 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x282019, roughness: 0.62 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xdeb655, metalness: 0.72, roughness: 0.28 });
+    const radioMat = new THREE.MeshStandardMaterial({ color: 0x202527, roughness: 0.55 });
+
     this.bodyGroup = new THREE.Group();
     this.root.add(this.bodyGroup);
 
     this.hips = new THREE.Group();
-    this.hips.position.y = 0.92;
+    this.hips.position.y = 0.93;
     this.bodyGroup.add(this.hips);
 
-    // Pelvis / Belt area
-    const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.24), pantsMat);
+    // Sculpted Pelvis & Utility Belt
+    const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.175, 0.12, 8, 12), pantsMat);
+    pelvis.rotation.z = Math.PI / 2;
+    pelvis.scale.set(1.0, 1.0, 0.76);
     pelvis.castShadow = true;
     this.hips.add(pelvis);
 
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.065, 0.27), beltMat);
-    belt.position.y = 0.08;
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.028, 8, 18), beltMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.18, 0.76, 1.0);
+    belt.position.y = 0.075;
     this.hips.add(belt);
 
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.03), brassMat);
-    buckle.position.set(0, 0.08, 0.14);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.025), brassMat);
+    buckle.position.set(0, 0.075, 0.15);
     this.hips.add(buckle);
 
-    // Belt-mounted Walkie-Talkie Radio (left hip: +X when facing +Z)
+    // Belt-mounted Walkie-Talkie Radio (left hip +X)
     const radioGroup = new THREE.Group();
-    radioGroup.position.set(0.25, 0.05, 0.03);
-    const radioBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.17, 0.055), radioMat);
+    radioGroup.position.set(0.24, 0.05, 0.03);
+    const radioBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.1, 6, 8), radioMat);
     radioGroup.add(radioBody);
-    const radioAntenna = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.22, 5), radioMat);
-    radioAntenna.position.set(0.015, 0.18, 0);
+    const radioAntenna = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.008, 0.24, 6), radioMat);
+    radioAntenna.position.set(0.014, 0.17, 0);
     radioGroup.add(radioAntenna);
     const radioLed = new THREE.Mesh(
-      new THREE.BoxGeometry(0.02, 0.02, 0.02),
-      new THREE.MeshBasicMaterial({ color: 0x39e572 })
+      new THREE.SphereGeometry(0.011, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0x45f07d })
     );
-    radioLed.position.set(0, 0.06, 0.03);
+    radioLed.position.set(0, 0.06, 0.032);
     radioGroup.add(radioLed);
     this.hips.add(radioGroup);
 
-    // Torso (Olive-khaki collared DWC uniform shirt)
+    // Sculpted Organic Torso (LatheGeometry chest taper + Capsule shoulders)
     this.torso = new THREE.Group();
-    this.torso.position.y = 0.12;
+    this.torso.position.y = 0.1;
     this.hips.add(this.torso);
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.26), shirtMat);
-    chest.position.y = 0.27;
+    const torsoProfile = [
+      new THREE.Vector2(0.01, 0.0),
+      new THREE.Vector2(0.175, 0.04),
+      new THREE.Vector2(0.168, 0.18),
+      new THREE.Vector2(0.198, 0.38),
+      new THREE.Vector2(0.215, 0.5),
+      new THREE.Vector2(0.125, 0.56),
+      new THREE.Vector2(0.01, 0.57),
+    ];
+    const chestGeo = new THREE.LatheGeometry(torsoProfile, 16);
+    chestGeo.scale(1.12, 1.0, 0.72);
+    const chest = new THREE.Mesh(chestGeo, shirtMat);
     chest.castShadow = true;
+    chest.receiveShadow = true;
     this.torso.add(chest);
 
-    // Shirt collar & epaulettes
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.08, 7), collarMat);
-    collar.position.y = 0.56;
+    // Rounded shoulders & collared shirt neckline
+    const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.34, 6, 12), shirtMat);
+    shoulders.rotation.z = Math.PI / 2;
+    shoulders.position.set(0, 0.47, 0);
+    shoulders.castShadow = true;
+    this.torso.add(shoulders);
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.028, 8, 14), collarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.555, 0.01);
     this.torso.add(collar);
 
-    for (const sx of [-0.19, 0.19]) {
-      const ep = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.08), hatBandMat);
-      ep.position.set(sx, 0.55, 0);
+    // Shoulder Epaulettes & DWC Chest Pockets
+    for (const sx of [-0.175, 0.175]) {
+      const ep = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.08, 4, 6), hatBandMat);
+      ep.rotation.z = Math.PI / 2;
+      ep.position.set(sx, 0.555, 0);
       this.torso.add(ep);
     }
 
-    // Two DWC chest pockets with flaps
-    for (const px of [-0.115, 0.115]) {
-      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.13, 0.03), collarMat);
-      pocket.position.set(px, 0.36, 0.135);
+    for (const px of [-0.095, 0.095]) {
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.025), collarMat);
+      pocket.position.set(px, 0.36, 0.138);
       this.torso.add(pocket);
-      const btn = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), brassMat);
-      btn.position.set(px, 0.39, 0.155);
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), brassMat);
+      btn.position.set(px, 0.39, 0.153);
       this.torso.add(btn);
     }
 
-    // Field Backpack on back (-Z)
+    // Rounded Field Backpack on back (-Z)
     const packGroup = new THREE.Group();
-    packGroup.position.set(0, 0.3, -0.2);
-    const packMain = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.18), packMat);
+    packGroup.position.set(0, 0.31, -0.19);
+    const packMain = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.22, 8, 12), packMat);
+    packMain.scale.set(1.18, 1.0, 0.72);
     packMain.castShadow = true;
     packGroup.add(packMain);
-    const packFlap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.2), collarMat);
-    packFlap.position.y = 0.19;
-    packGroup.add(packFlap);
-    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.38, 7), hatBandMat);
+
+    const packPocket = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.08, 6, 10), collarMat);
+    packPocket.scale.set(1.2, 1.0, 0.65);
+    packPocket.position.set(0, -0.05, -0.09);
+    packGroup.add(packPocket);
+
+    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.36, 10), hatBandMat);
     bedroll.rotation.z = Math.PI / 2;
-    bedroll.position.set(0, -0.24, -0.02);
+    bedroll.position.set(0, -0.22, -0.02);
     packGroup.add(bedroll);
     this.torso.add(packGroup);
 
-    // Head Group (hidden in FPV to prevent clipping!)
+    // Sculpted Head Group (hidden in FPV)
     this.headGroup = new THREE.Group();
-    this.headGroup.position.y = 0.58;
+    this.headGroup.position.y = 0.57;
     this.torso.add(this.headGroup);
 
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 7), skinMat);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.074, 0.11, 10), skinMat);
     neck.position.y = 0.04;
     this.headGroup.add(neck);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.24), skinMat);
+    const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.06, 8, 14), skinMat);
+    head.scale.set(0.96, 1.02, 1.0);
     head.position.y = 0.2;
     head.castShadow = true;
     this.headGroup.add(head);
 
-    // Hair & face details
-    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 0.14), hairMat);
-    hairBack.position.set(0, 0.24, -0.06);
-    this.headGroup.add(hairBack);
+    // Hair cap & subtle facial features
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hair.position.set(0, 0.225, -0.012);
+    hair.rotation.x = -0.25;
+    this.headGroup.add(hair);
 
-    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.02), hairMat);
-    mustache.position.set(0, 0.14, 0.125);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), skinMat);
+    nose.position.set(0, 0.19, 0.118);
+    this.headGroup.add(nose);
+
+    const mustache = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.055, 4, 6), hairMat);
+    mustache.rotation.z = Math.PI / 2;
+    mustache.position.set(0, 0.155, 0.112);
     this.headGroup.add(mustache);
 
-    for (const ex of [-0.055, 0.055]) {
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.025, 0.02), hairMat);
-      eye.position.set(ex, 0.22, 0.122);
+    for (const ex of [-0.044, 0.044]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), hairMat);
+      eye.position.set(ex, 0.22, 0.106);
       this.headGroup.add(eye);
     }
 
-    // Iconic Wide-Brim Sri Lankan Wildlife Jungle Bush Hat
-    const hatGroup = new THREE.Group();
-    hatGroup.position.y = 0.32;
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.035, 10), hatMat);
-    hatBrim.castShadow = true;
-    hatGroup.add(hatBrim);
-    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.055, 9), hatBandMat);
-    hatBand.position.y = 0.04;
-    hatGroup.add(hatBand);
-    const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.155, 0.13, 9), hatMat);
-    hatCrown.position.y = 0.11;
-    hatCrown.castShadow = true;
-    hatGroup.add(hatCrown);
-    this.headGroup.add(hatGroup);
+    // Sculpted Wide-Brim DWC Jungle Bush Hat via LatheGeometry!
+    const hatPts = [
+      new THREE.Vector2(0.0, 0.18),
+      new THREE.Vector2(0.095, 0.185),
+      new THREE.Vector2(0.135, 0.15),
+      new THREE.Vector2(0.148, 0.04),
+      new THREE.Vector2(0.24, 0.015),
+      new THREE.Vector2(0.35, -0.025),
+      new THREE.Vector2(0.365, -0.042),
+    ];
+    const bushHat = new THREE.Mesh(new THREE.LatheGeometry(hatPts, 20), hatMat);
+    bushHat.position.set(0, 0.265, 0);
+    bushHat.rotation.x = -0.06;
+    bushHat.castShadow = true;
+    this.headGroup.add(bushHat);
 
-    // Arms (Left arm at +X, Right arm at -X when facing +Z)
-    this.leftArmPivot = this._createArm(shirtMat, skinMat, false);
-    this.leftArmPivot.position.set(0.3, 0.48, 0);
+    const hatBand = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.018, 6, 18), hatBandMat);
+    hatBand.rotation.x = Math.PI / 2;
+    hatBand.position.set(0, 0.305, 0);
+    this.headGroup.add(hatBand);
+
+    // Organic Capsule Arms & Legs
+    this.leftArmPivot = this._createOrganicArm(shirtMat, skinMat, false);
+    this.leftArmPivot.position.set(0.275, 0.47, 0);
     this.torso.add(this.leftArmPivot);
 
-    this.rightArmPivot = this._createArm(shirtMat, skinMat, true);
-    this.rightArmPivot.position.set(-0.3, 0.48, 0);
+    this.rightArmPivot = this._createOrganicArm(shirtMat, skinMat, true);
+    this.rightArmPivot.position.set(-0.275, 0.47, 0);
     this.torso.add(this.rightArmPivot);
 
-    // Legs (Cargo pants + Rugged Jungle Boots)
-    this.leftLegPivot = this._createLeg(pantsMat, bootMat);
-    this.leftLegPivot.position.set(0.12, -0.05, 0);
+    this.leftLegPivot = this._createOrganicLeg(pantsMat, bootMat);
+    this.leftLegPivot.position.set(0.115, -0.04, 0);
     this.hips.add(this.leftLegPivot);
 
-    this.rightLegPivot = this._createLeg(pantsMat, bootMat);
-    this.rightLegPivot.position.set(-0.12, -0.05, 0);
+    this.rightLegPivot = this._createOrganicLeg(pantsMat, bootMat);
+    this.rightLegPivot.position.set(-0.115, -0.04, 0);
     this.hips.add(this.rightLegPivot);
   }
 
-  _createArm(shirtMat, skinMat, withTorch) {
+  _createOrganicArm(shirtMat, skinMat, withTorch) {
     const pivot = new THREE.Group();
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.13), shirtMat);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.18, 6, 10), shirtMat);
     upper.position.y = -0.14;
     upper.castShadow = true;
     pivot.add(upper);
 
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, 0.11), skinMat);
-    forearm.position.y = -0.39;
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.19, 6, 10), skinMat);
+    forearm.position.y = -0.37;
     forearm.castShadow = true;
     pivot.add(forearm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.1, 0.095), skinMat);
-    hand.position.y = -0.54;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), skinMat);
+    hand.position.y = -0.52;
     pivot.add(hand);
 
     if (withTorch) {
       this.tpvTorchGroup = this._buildTorchMesh();
-      this.tpvTorchGroup.position.set(0, -0.55, 0.09);
-      this.tpvTorchGroup.rotation.x = Math.PI * 0.45;
+      this.tpvTorchGroup.position.set(0, -0.53, 0.09);
+      this.tpvTorchGroup.rotation.x = Math.PI * 0.46;
       pivot.add(this.tpvTorchGroup);
     }
-
     return pivot;
   }
 
-  _createLeg(pantsMat, bootMat) {
+  _createOrganicLeg(pantsMat, bootMat) {
     const pivot = new THREE.Group();
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.44, 0.18), pantsMat);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.28, 6, 10), pantsMat);
     thigh.position.y = -0.22;
     thigh.castShadow = true;
     pivot.add(thigh);
 
-    // Side cargo pocket
-    const cargoPocket = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.15, 0.13), pantsMat);
-    cargoPocket.position.y = -0.22;
-    pivot.add(cargoPocket);
-
-    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.34, 0.16), pantsMat);
-    shin.position.y = -0.58;
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.26, 6, 10), pantsMat);
+    shin.position.y = -0.56;
     shin.castShadow = true;
     pivot.add(shin);
 
-    // Rugged jungle boot
-    const bootShaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.18), bootMat);
-    bootShaft.position.y = -0.78;
-    pivot.add(bootShaft);
+    // Contoured rugged jungle boot
+    const bootAnkle = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.16, 10), bootMat);
+    bootAnkle.position.y = -0.77;
+    pivot.add(bootAnkle);
 
-    const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.1, 0.27), bootMat);
-    bootFoot.position.set(0, -0.84, 0.045);
-    bootFoot.castShadow = true;
-    pivot.add(bootFoot);
+    const bootToe = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.14, 6, 10), bootMat);
+    bootToe.rotation.x = Math.PI / 2;
+    bootToe.scale.set(1.15, 1.0, 0.78);
+    bootToe.position.set(0, -0.84, 0.055);
+    bootToe.castShadow = true;
+    pivot.add(bootToe);
 
     return pivot;
   }
 
   _buildTorchMesh() {
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1d2022, metalness: 0.65, roughness: 0.35 });
-    const gripMat = new THREE.MeshStandardMaterial({ color: 0x34383b, roughness: 0.85 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b1e21, metalness: 0.72, roughness: 0.28 });
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x2f3437, roughness: 0.85 });
 
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.24, 8), gripMat);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.023, 0.24, 10), gripMat);
     g.add(barrel);
 
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.028, 0.075, 8), bodyMat);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.027, 0.078, 10), bodyMat);
     head.position.y = 0.14;
     g.add(head);
 
@@ -278,9 +349,9 @@ export class WildlifeOfficer {
       emissive: 0xffe8a3,
       emissiveIntensity: 0.0,
     });
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 8), lensMat);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.038, 10), lensMat);
     lens.rotation.x = -Math.PI / 2;
-    lens.position.y = 0.179;
+    lens.position.y = 0.18;
     g.add(lens);
 
     g.userData.lensMat = lensMat;
@@ -288,17 +359,14 @@ export class WildlifeOfficer {
   }
 
   _buildTorchSystem() {
-    // Real Three.js SpotLight beam + subtle volumetric haze cone for atmospheric night exploration
-    this.torchLight = new THREE.SpotLight(0xfff1cc, 0, 44, Math.PI * 0.22, 0.48, 1.35);
+    this.torchLight = new THREE.SpotLight(0xfff1cc, 0, 48, Math.PI * 0.22, 0.48, 1.3);
     this.torchLight.castShadow = false;
     this.torchTarget = new THREE.Object3D();
-    this.scene.add(this.torchLight);
-    this.scene.add(this.torchTarget);
+    this.scene.add(this.torchLight, this.torchTarget);
     this.torchLight.target = this.torchTarget;
 
-    // Subtle volumetric cone attached dynamically to active torch
-    const coneGeo = new THREE.ConeGeometry(2.3, 9.5, 14, 1, true);
-    coneGeo.translate(0, -4.75, 0);
+    const coneGeo = new THREE.ConeGeometry(2.35, 9.8, 16, 1, true);
+    coneGeo.translate(0, -4.9, 0);
     coneGeo.rotateX(-Math.PI / 2);
     this.torchBeamMat = new THREE.MeshBasicMaterial({
       color: 0xfff2c2,
@@ -313,17 +381,17 @@ export class WildlifeOfficer {
   }
 
   _buildFpvViewmodel() {
-    // First-person held hand & flashlight viewmodel attached to camera
     this.fpvViewGroup = new THREE.Group();
+    const shirtPBR = createFabricWeavePBR('#6d7747');
+    const sleeveMat = new THREE.MeshStandardMaterial({ map: shirtPBR.map, roughness: 0.85 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x9b6a46, roughness: 0.7 });
 
-    const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x6b7546, roughness: 0.85 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0x9c6b47, roughness: 0.78 });
-
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.34), sleeveMat);
-    arm.position.set(0.05, -0.04, 0.2);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.28, 6, 10), sleeveMat);
+    arm.rotation.x = Math.PI / 2;
+    arm.position.set(0.045, -0.04, 0.22);
     this.fpvViewGroup.add(arm);
 
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.1), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), skinMat);
     hand.position.set(0.01, -0.01, 0.02);
     this.fpvViewGroup.add(hand);
 
@@ -353,21 +421,19 @@ export class WildlifeOfficer {
 
   _syncTorchVisuals() {
     const active = this.torchOn && !this.inJeep;
-    this.torchLight.intensity = active ? 3.8 : 0;
-    this.tpvTorchGroup.userData.lensMat.emissiveIntensity = active ? 2.5 : 0;
-    this.fpvTorchMesh.userData.lensMat.emissiveIntensity = active ? 2.5 : 0;
+    this.torchLight.intensity = active ? 4.2 : 0;
+    this.tpvTorchGroup.userData.lensMat.emissiveIntensity = active ? 2.6 : 0;
+    this.fpvTorchMesh.userData.lensMat.emissiveIntensity = active ? 2.6 : 0;
     this.torchBeamMesh.visible = active;
   }
 
   setViewMode(isFPV) {
     this.isFPV = isFPV;
     if (this.inJeep) {
-      // In jeep: hide officer in FPV (clear view of dashboard/steering wheel), show seated in TPV
       this.bodyGroup.visible = !isFPV;
       this.headGroup.visible = !isFPV;
       this.fpvViewGroup.visible = false;
     } else {
-      // On foot: hide head & body in FPV, show held torch/hand slightly in view
       this.headGroup.visible = !isFPV;
       this.bodyGroup.visible = !isFPV;
       this.fpvViewGroup.visible = isFPV;
@@ -400,7 +466,7 @@ export class WildlifeOfficer {
   }
 
   _resetLimbRotations() {
-    this.hips.position.y = 0.92;
+    this.hips.position.y = 0.93;
     this.leftLegPivot.rotation.set(0, 0, 0);
     this.rightLegPivot.rotation.set(0, 0, 0);
     this.leftArmPivot.rotation.set(0, 0, 0);
@@ -410,7 +476,6 @@ export class WildlifeOfficer {
 
   update(dt, input, cameraYaw, cameraPitch, camera) {
     if (this.inJeep) {
-      // Subtle steering arm motion while seated in jeep
       this.leftArmPivot.rotation.x = -1.05;
       this.rightArmPivot.rotation.x = -1.05;
       this._syncTorchVisuals();
@@ -419,20 +484,19 @@ export class WildlifeOfficer {
 
     this.idleTime += dt;
 
-    // Input direction relative to cameraYaw
     const fwdX = Math.sin(cameraYaw);
     const fwdZ = Math.cos(cameraYaw);
     const rightX = -Math.cos(cameraYaw);
     const rightZ = Math.sin(cameraYaw);
 
-    let moveX = fwdX * input.moveForward + rightX * input.moveRight;
-    let moveZ = fwdZ * input.moveForward + rightZ * input.moveRight;
+    const moveX = fwdX * input.moveForward + rightX * input.moveRight;
+    const moveZ = fwdZ * input.moveForward + rightZ * input.moveRight;
     const moveMag = Math.hypot(moveX, moveZ);
 
     const surface = this.world.getSurfaceType(this.position.x, this.position.z);
     const waterSlow = surface === 'water' ? 0.62 : 1.0;
     const isSprinting = (input.sprint || moveMag > 0.92) && moveMag > 0.15;
-    const maxSpeed = (isSprinting ? 7.6 : 4.6) * waterSlow;
+    const maxSpeed = (isSprinting ? 7.8 : 4.7) * waterSlow;
 
     if (moveMag > 0.05) {
       const clampedMag = Math.min(1, moveMag);
@@ -444,7 +508,6 @@ export class WildlifeOfficer {
       this.velocity.x += (targetVx - this.velocity.x) * Math.min(1, dt * accel);
       this.velocity.z += (targetVz - this.velocity.z) * Math.min(1, dt * accel);
 
-      // Character facing
       if (!this.isFPV) {
         const targetYaw = Math.atan2(dirX, dirZ);
         let diff = targetYaw - this.yaw;
@@ -462,14 +525,12 @@ export class WildlifeOfficer {
       this.yaw = cameraYaw;
     }
 
-    // Jump & Gravity
     if (input.jumpPressed && this.isGrounded) {
-      this.velocity.y = 6.2;
+      this.velocity.y = 6.3;
       this.isGrounded = false;
     }
     this.velocity.y -= 17.5 * dt;
 
-    // Predict horizontal position & guard deep water
     const nextX = this.position.x + this.velocity.x * dt;
     const nextZ = this.position.z + this.velocity.z * dt;
     if (!this.world.isDeepWater(nextX, nextZ)) {
@@ -480,10 +541,8 @@ export class WildlifeOfficer {
       this.velocity.z *= -0.2;
     }
 
-    // Collide with trees, rocks, buildings
-    this.world.resolveCollision(this.position, this.radius);
+    this.world.resolveCollision(this.position, this.radius, false);
 
-    // Vertical ground clamp
     const groundY = this.world.getHeightAt(this.position.x, this.position.z);
     this.position.y += this.velocity.y * dt;
     if (this.position.y <= groundY) {
@@ -495,21 +554,17 @@ export class WildlifeOfficer {
     this.root.rotation.y = this.yaw;
     this.currentSpeed = Math.hypot(this.velocity.x, this.velocity.z);
 
-    // Limb Animations & Footstep Audio
     this._animateLimbs(dt, surface);
-
-    // Update Flashlight SpotLight & Volumetric Beam
     this._updateTorchLight(camera, cameraYaw, cameraPitch);
   }
 
   _animateLimbs(dt, surface) {
-    const speedRatio = Math.min(1.4, this.currentSpeed / 4.6);
+    const speedRatio = Math.min(1.4, this.currentSpeed / 4.7);
 
     if (speedRatio > 0.08 && this.isGrounded) {
       const freq = 6.5 + speedRatio * 3.8;
       this.walkCycle += dt * freq;
 
-      // Trigger footstep sounds on stride crossings
       const prevStep = Math.floor(this.stepPhase / Math.PI);
       this.stepPhase += dt * freq;
       const curStep = Math.floor(this.stepPhase / Math.PI);
@@ -522,33 +577,28 @@ export class WildlifeOfficer {
       this.rightLegPivot.rotation.x = -swing;
 
       this.leftArmPivot.rotation.x = -swing * 0.78;
-      // Right arm holds torch forward when torch is ON
-      if (this.torchOn) {
-        this.rightArmPivot.rotation.x = -1.22 + swing * 0.12;
-      } else {
-        this.rightArmPivot.rotation.x = swing * 0.78;
-      }
+      this.rightArmPivot.rotation.x = this.torchOn ? -1.22 + swing * 0.12 : swing * 0.78;
 
-      this.hips.position.y = 0.92 + Math.abs(Math.cos(this.walkCycle)) * 0.045;
-      this.torso.rotation.x = 0.05 * speedRatio;
+      this.hips.position.y = 0.93 + Math.abs(Math.cos(this.walkCycle)) * 0.045;
+      this.torso.rotation.x = 0.055 * speedRatio;
+      this.torso.rotation.y = Math.sin(this.walkCycle) * 0.07 * speedRatio;
     } else if (!this.isGrounded) {
-      // Mid-air jump pose
       this.leftLegPivot.rotation.x = 0.35;
       this.rightLegPivot.rotation.x = -0.35;
       this.leftArmPivot.rotation.x = -0.5;
       this.rightArmPivot.rotation.x = this.torchOn ? -1.1 : -0.5;
     } else {
-      // Relaxed idle breathing
-      const breath = Math.sin(this.idleTime * 2.1) * 0.015;
+      const breath = Math.sin(this.idleTime * 2.1) * 0.014;
       this.leftLegPivot.rotation.x *= 0.82;
       this.rightLegPivot.rotation.x *= 0.82;
       this.leftArmPivot.rotation.x *= 0.82;
       this.rightArmPivot.rotation.x += ((this.torchOn ? -1.15 : 0) - this.rightArmPivot.rotation.x) * 0.16;
-      this.hips.position.y = 0.92 + breath;
+      this.hips.position.y = 0.93 + breath;
       this.torso.rotation.x *= 0.85;
+      this.torso.rotation.y *= 0.85;
+      this.torso.scale.y = 1.0 + Math.sin(this.idleTime * 2.1) * 0.012;
     }
 
-    // Subtle FPV torch viewmodel sway
     if (this.isFPV && this.fpvViewGroup.visible) {
       const bobX = Math.cos(this.walkCycle) * 0.014 * Math.min(1, speedRatio);
       const bobY = Math.abs(Math.sin(this.walkCycle)) * 0.016 * Math.min(1, speedRatio);
@@ -572,30 +622,29 @@ export class WildlifeOfficer {
     ).normalize();
 
     if (this.isFPV && camera) {
-      // Emit from FPV held flashlight tip
       this.fpvTorchMesh.getWorldPosition(origin);
       origin.addScaledVector(lookDir, 0.18);
     } else {
       this.tpvTorchGroup.getWorldPosition(origin);
-      // Aim toward where character / camera is facing in TPV
-      lookDir.set(
-        Math.sin(this.yaw) * Math.cos(cameraPitch * 0.55),
-        Math.max(-0.35, Math.min(0.3, Math.sin(cameraPitch * 0.6) - 0.08)),
-        Math.cos(this.yaw) * Math.cos(cameraPitch * 0.55)
-      ).normalize();
+      lookDir
+        .set(
+          Math.sin(this.yaw) * Math.cos(cameraPitch * 0.55),
+          Math.max(-0.35, Math.min(0.3, Math.sin(cameraPitch * 0.6) - 0.08)),
+          Math.cos(this.yaw) * Math.cos(cameraPitch * 0.55)
+        )
+        .normalize();
     }
 
     this.torchLight.position.copy(origin);
-    this.torchTarget.position.copy(origin).addScaledVector(lookDir, 14);
+    this.torchTarget.position.copy(origin).addScaledVector(lookDir, 15);
     this.torchTarget.updateMatrixWorld();
 
-    // Boost torch visibility dramatically at night while keeping a subtle beam during day
-    const nightBoost = 0.35 + this.world.nightFactor * 0.65;
-    this.torchLight.intensity = 4.5 * nightBoost;
+    const nightBoost = 0.38 + this.world.nightFactor * 0.62;
+    this.torchLight.intensity = 4.8 * nightBoost;
 
     this.torchBeamMesh.visible = true;
     this.torchBeamMesh.position.copy(origin);
     this.torchBeamMesh.lookAt(this.torchTarget.position);
-    this.torchBeamMat.opacity = 0.03 + this.world.nightFactor * 0.11;
+    this.torchBeamMat.opacity = 0.025 + this.world.nightFactor * 0.12;
   }
 }
