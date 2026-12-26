@@ -1,24 +1,27 @@
-// Stage 2 Guided 5-Step Mission Director & Color-Coded 3D World GPS Waypoint Beacon
+// Full 6-Step Guided Mission Director (Stages 1–3 Finale: Legacy of Kavantissa)
 // Step 1: Collect Pistol & Ali-Wedi Gun at Beat Office Armory Rack
 // Step 2: Board 4x4 Jeep & Drive past Kavantissa Wewa to Deep Jungle Trailhead
 // Step 3: Dismount & Hike into Deep Jungle (Deter Elephant w/ Ali-Wedi, Rescue Snared Deer)
-// Step 4: Chase, Disable (2 pistol hits) & Arrest all 3 Illegal Loggers
-// Step 5: Load Cuffed Suspects into Jeep & Hand Over at Police Checkpost -> Stage 2 Complete!
+// Step 4: Chase, Disable (2 pistol hits w/ Aim-Assist) & Arrest all 3 Illegal Loggers
+// Step 5: Load Cuffed Suspects into Jeep & Hand Over at Sri Lankan Police Checkpost
+// Step 6 (Finale): Rush to Ancient Ruins, Shut Off Illegal Electric Fence & Save Kavantissa!
 
 import * as THREE from 'three';
 
 export class MissionDirector {
-  constructor(scene, world, voice, hud, audio) {
+  constructor(scene, world, voice, hud, audio, callbacks = {}) {
     this.scene = scene;
     this.world = world;
     this.voice = voice;
     this.hud = hud;
     this.audio = audio;
+    this.cb = callbacks;
 
     this.lang = 'si';
-    this.step = 0; // 1..5 active, 6 = Stage 2 complete
+    this.step = 0; // 1..6 active, 7 = Grand Victory Complete
     this.weaponsCollected = false;
     this.suspectsLoaded = false;
+    this.missionStartMs = 0;
     this.elapsed = 0;
 
     this.elStepTag = document.getElementById('objective-step-tag');
@@ -33,8 +36,8 @@ export class MissionDirector {
   _build3DWaypointBeacon() {
     this.beaconGroup = new THREE.Group();
 
-    const pillarGeo = new THREE.CylinderGeometry(0.55, 0.98, 42, 18, 1, true);
-    pillarGeo.translate(0, 21, 0);
+    const pillarGeo = new THREE.CylinderGeometry(0.55, 0.98, 44, 18, 1, true);
+    pillarGeo.translate(0, 22, 0);
     this.pillarUniforms = {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(0xf5c857) },
@@ -59,7 +62,7 @@ export class MissionDirector {
         void main() {
           float fadeTop = pow(1.0 - vUv.y, 1.75);
           float pulse = 0.65 + 0.35 * sin(uTime * 3.6 - vUv.y * 8.0);
-          gl_FragColor = vec4(uColor, fadeTop * 0.35 * pulse);
+          gl_FragColor = vec4(uColor, fadeTop * 0.36 * pulse);
         }
       `,
     });
@@ -98,17 +101,23 @@ export class MissionDirector {
 
   setLanguage(lang) {
     this.lang = lang;
-    this._refreshObjectiveUI(0);
+    this._refreshObjectiveUI(0, true);
   }
 
-  startStage2() {
+  startCampaign() {
     this.step = 1;
     this.weaponsCollected = false;
     this.suspectsLoaded = false;
+    this.missionStartMs = performance.now();
     this.world.setArmoryCollected(false);
     this.elCompleteModal.classList.add('hidden');
-    this._refreshObjectiveUI(0);
+    this._refreshObjectiveUI(0, true);
     this.voice.say('step1_start', { interrupt: true });
+  }
+
+  getElapsedSeconds() {
+    if (!this.missionStartMs) return 1;
+    return Math.max(1, Math.round((performance.now() - this.missionStartMs) / 1000));
   }
 
   onWeaponsCollected() {
@@ -119,7 +128,7 @@ export class MissionDirector {
     this.hud.addScore(100, this.lang === 'si' ? 'ආයුධ ලබාගත්තා!' : 'Weapons Equipped!');
     if (this.step === 1) {
       this.step = 2;
-      this._refreshObjectiveUI(0);
+      this._refreshObjectiveUI(0, true);
       this.voice.say('step2_weapons', { interrupt: true });
     }
   }
@@ -130,7 +139,7 @@ export class MissionDirector {
       loggers.boardSuspectsIntoJeep(jeep);
       this.audio.playRewardChime();
       this.voice.say('step5_police_drive', { interrupt: true });
-      this._refreshObjectiveUI(3);
+      this._refreshObjectiveUI(3, true);
     }
   }
 
@@ -146,32 +155,45 @@ export class MissionDirector {
     return Math.hypot(focusPos.x - pc.x, focusPos.z - pc.z) <= 13.5;
   }
 
-  completePoliceHandover(loggers, wildlife) {
+  completePoliceHandover(loggers) {
     if (this.step !== 5 || !this.suspectsLoaded) return false;
-    this.step = 6;
+    this.step = 6; // Launch Mission 3 Finale: Save Kavantissa!
     loggers.handOverToPolice();
     this.audio.playRewardChime();
-    this.hud.addScore(500, this.lang === 'si' ? 'පොලිසියට භාරදීමේ ප්‍රසාද ලකුණු!' : 'Police Handover Bonus!');
+    this.hud.addScore(400, this.lang === 'si' ? 'පොලිසියට භාරදීමේ ලකුණු!' : 'Police Handover!');
     this.voice.say('step5_handover_done', { interrupt: true });
-    this._refreshObjectiveUI(3);
-
-    // Populate Stage 2 Report Card
-    const elLog = document.getElementById('rep-loggers');
-    const elEle = document.getElementById('rep-elephant');
-    const elDeer = document.getElementById('rep-deer');
-    const elScore = document.getElementById('rep-score');
-    if (elLog) elLog.textContent = `${loggers.getArrestedCount()} / 3`;
-    if (elEle) elEle.textContent = wildlife.elephant.state === 'deterred' ? '✓ (+150)' : '—';
-    if (elDeer) elDeer.textContent = wildlife.deer.state === 'rescued' ? '✓ (+200)' : '—';
-    if (elScore) elScore.textContent = String(this.hud.score);
-
-    setTimeout(() => {
-      if (this.step === 6) this.elCompleteModal.classList.remove('hidden');
-    }, 1600);
+    this.voice.say('step6_kavantissa_alert', { interrupt: false });
+    this._refreshObjectiveUI(3, true);
     return true;
   }
 
-  getWaypointInfo(jeepPos, playerPos, inJeep, loggers) {
+  onKavantissaRescued(loggers, wildlife) {
+    if (this.step === 7) return;
+    this.step = 7;
+    this._refreshObjectiveUI(3, false);
+    this.voice.say('step6_kavantissa_saved', { interrupt: true });
+
+    const timeSec = this.getElapsedSeconds();
+    const rescuedCount =
+      1 + // Kavantissa saved
+      (wildlife.deer.state === 'rescued' ? 1 : 0) +
+      (wildlife.elephant.state === 'deterred' ? 1 : 0);
+
+    if (this.cb.onMissionVictory) {
+      setTimeout(() => {
+        this.cb.onMissionVictory({
+          score: this.hud.score,
+          rescuedCount,
+          arrestedCount: loggers.getArrestedCount(),
+          elephantDeterred: wildlife.elephant.state === 'deterred',
+          deerRescued: wildlife.deer.state === 'rescued',
+          timeSec,
+        });
+      }, 1500);
+    }
+  }
+
+  getWaypointInfo(jeepPos, playerPos, inJeep, loggers, kavantissa) {
     if (this.step === 1) {
       return { pos: this.world.missionPoints.armoryRack, color: 'gold' };
     }
@@ -190,10 +212,15 @@ export class MissionDirector {
       if (!this.suspectsLoaded) return { pos: jeepPos, color: 'gold' };
       return { pos: this.world.missionPoints.policeCheckpost, color: 'police' };
     }
+    if (this.step === 6 && kavantissa) {
+      return kavantissa.fenceActive
+        ? { pos: kavantissa.switchPos, color: 'red' }
+        : { pos: kavantissa.tuskerPos, color: 'gold' };
+    }
     return { pos: null, color: 'gold' };
   }
 
-  _refreshObjectiveUI(arrestedCount = 0) {
+  _refreshObjectiveUI(arrestedCount = 0, fenceActive = true) {
     const si = this.lang === 'si';
     this.elObjDot?.classList.remove('danger', 'police');
 
@@ -201,77 +228,89 @@ export class MissionDirector {
     let text = '';
 
     if (this.step === 1) {
-      tag = si ? 'පියවර 1/5' : 'STEP 1/5';
+      tag = si ? 'පියවර 1/6' : 'STEP 1/6';
       text = si
         ? 'බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)'
         : 'Collect Service Pistol & Ali-Wedi Gun at Beat Office Armory (E)';
     } else if (this.step === 2) {
-      tag = si ? 'පියවර 2/5' : 'STEP 2/5';
+      tag = si ? 'පියවර 2/6' : 'STEP 2/6';
       text = si
         ? '4x4 ජීප් එකට නැගලා වැව් පාරෙන් ඝන කැලෑ පිවිසුමට යන්න'
         : 'Board 4x4 Jeep & drive past the Wewa to Deep Jungle Trailhead';
     } else if (this.step === 3) {
-      tag = si ? 'පියවර 3/5' : 'STEP 3/5';
+      tag = si ? 'පියවර 3/6' : 'STEP 3/6';
       text = si
         ? 'පයින් ඝන කැලෑවට යන්න — අලියා පන්නලා මුවා බේරගෙන ගස් කපන සද්දේ පස්සේ යන්න'
         : 'Hike into Deep Jungle — deter Elephant (Ali-Wedi), rescue Deer & track chainsaw';
       this.elObjDot?.classList.add('danger');
     } else if (this.step === 4) {
-      tag = si ? `පියවර 4/5 (${arrestedCount}/3)` : `STEP 4/5 (${arrestedCount}/3)`;
+      tag = si ? `පියවර 4/6 (${arrestedCount}/3)` : `STEP 4/6 (${arrestedCount}/3)`;
       text = si
-        ? `හොර දැව ජාවාරම්කරුවන් 3 දෙනාට පිස්ටලයෙන් වෙඩි තියලා අත්අඩංගුවට ගන්න (${arrestedCount}/3)`
+        ? `ජාවාරම්කරුවන් 3 දෙනාට පිස්ටලයෙන් වෙඩි තියලා අත්අඩංගුවට ගන්න (${arrestedCount}/3)`
         : `Stop fleeing loggers with Pistol (2 hits) & arrest all 3 (${arrestedCount}/3)`;
       this.elObjDot?.classList.add('danger');
     } else if (this.step === 5) {
-      tag = si ? 'පියවර 5/5' : 'STEP 5/5';
+      tag = si ? 'පියවර 5/6' : 'STEP 5/6';
       if (!this.suspectsLoaded) {
         text = si
-          ? 'නවත්තපු 4x4 ජීප් එක ළඟට ගිහින් සැකකරුවන් නංවාගන්න (E)'
-          : 'Return to your 4x4 Jeep to load the 3 arrested suspects (E)';
+          ? '4x4 ජීප් එක ළඟට ගිහින් සැකකරුවන් නංවාගන්න (E)'
+          : 'Return to 4x4 Jeep to load arrested suspects (E)';
       } else {
         text = si
           ? 'ජීප් එක පොලිස් මුරපොළට අරන් ගිහින් සැකකරුවන් භාර දෙන්න (E)'
-          : 'Drive the 4x4 Jeep to Police Checkpost & hand over suspects (E)';
+          : 'Drive Jeep to Police Checkpost & hand over suspects (E)';
         this.elObjDot?.classList.add('police');
       }
+    } else if (this.step === 6) {
+      tag = si ? 'අවසන් මෙහෙයුම 6/6' : 'FINALE 6/6';
+      if (fenceActive) {
+        text = si
+          ? 'පුරාණ නටබුන් ළඟ හොර විදුලි වැටේ ස්විචය විසන්ධි කරන්න (E)'
+          : 'Rush to Ancient Ruins & shut off the Illegal Electric Fence switch (E)';
+        this.elObjDot?.classList.add('danger');
+      } else {
+        text = si
+          ? 'තුවාල වූ කාවන්තිස්ස දළ ඇතා ළඟට ගොස් ප්‍රතිකාර කර බේරාගන්න (E)'
+          : 'Approach injured Tusker Kavantissa & administer field treatment (E)';
+      }
     } else {
-      tag = si ? 'සම්පූර්ණයි' : 'COMPLETE';
+      tag = si ? '🏆 ජයග්‍රහණය' : '🏆 VICTORY';
       text = si
-        ? '2 වන අදියර සම්පූර්ණයි! නිදහසේ අභයභූමිය ගවේෂණය කරන්න'
-        : 'Stage 2 Complete! Continue free patrol across Kavantissa Sanctuary';
+        ? 'කාවන්තිස්ස උපහාර මෙහෙයුම සම්පූර්ණයි! නිදහසේ ගවේෂණය කරන්න'
+        : 'Legacy of Kavantissa Complete! Explore the sanctuary freely';
     }
 
     if (this.elStepTag) this.elStepTag.textContent = tag;
     if (this.elObjText) this.elObjText.textContent = text;
   }
 
-  update(dt, { focusPos, playerPos, jeepPos, inJeep, loggers }) {
+  update(dt, { focusPos, playerPos, jeepPos, inJeep, loggers, kavantissa }) {
     this.elapsed += dt;
     this.pillarUniforms.uTime.value = this.elapsed;
 
-    // Step progression checks
     if (this.step === 2) {
       const th = this.world.missionPoints.trailhead;
       if (Math.hypot(focusPos.x - th.x, focusPos.z - th.z) <= 16.5) {
         this.step = 3;
-        this._refreshObjectiveUI(0);
+        this._refreshObjectiveUI(0, true);
         this.voice.say('step3_trailhead', { interrupt: true });
       }
     } else if (this.step === 3) {
       if (loggers.spotted) {
         this.step = 4;
-        this._refreshObjectiveUI(loggers.getArrestedCount());
+        this._refreshObjectiveUI(loggers.getArrestedCount(), true);
       }
     } else if (this.step === 4) {
-      this._refreshObjectiveUI(loggers.getArrestedCount());
+      this._refreshObjectiveUI(loggers.getArrestedCount(), true);
       if (loggers.areAllArrested()) {
         this.step = 5;
-        this._refreshObjectiveUI(3);
+        this._refreshObjectiveUI(3, true);
       }
+    } else if (this.step === 6 && kavantissa) {
+      this._refreshObjectiveUI(3, kavantissa.fenceActive);
     }
 
-    // Update Color-Coded 3D World GPS Waypoint Beacon
-    const wpInfo = this.getWaypointInfo(jeepPos, playerPos, inJeep, loggers);
+    const wpInfo = this.getWaypointInfo(jeepPos, playerPos, inJeep, loggers, kavantissa);
     if (wpInfo.pos) {
       this.beaconGroup.visible = true;
       const wy = this.world.getHeightAt(wpInfo.pos.x, wpInfo.pos.z);

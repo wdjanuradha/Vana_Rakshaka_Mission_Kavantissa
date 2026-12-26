@@ -27,12 +27,13 @@ function makeSpottedDeerTexture() {
 }
 
 export class WildlifeManager {
-  constructor(scene, world, audio, voice, hud) {
+  constructor(scene, world, audio, voice, hud, lore = null) {
     this.scene = scene;
     this.world = world;
     this.audio = audio;
     this.voice = voice;
     this.hud = hud;
+    this.lore = lore;
 
     this.elapsed = 0;
     this.pickups = [];
@@ -371,6 +372,7 @@ export class WildlifeManager {
     this.deer.nearPlayer = false;
     this.audio.playRewardChime();
     this.hud.addScore(200, this.hud.lang === 'si' ? 'තිත් මුවා බේරාගත්තා!' : 'Spotted Deer Rescued!');
+    this.lore?.trigger('deer_snare');
     return true;
   }
 
@@ -399,6 +401,7 @@ export class WildlifeManager {
         if (!el.announced) {
           el.announced = true;
           this.voice.say('event_elephant', { interrupt: true });
+          this.lore?.trigger('elephant');
         }
       }
     } else if (el.state === 'charging') {

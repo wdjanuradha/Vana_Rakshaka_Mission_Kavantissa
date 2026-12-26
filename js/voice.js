@@ -84,6 +84,20 @@ export const DIALOGUE_LINES = {
     en: 'Thank you very much, Wildlife Officer! We have taken custody of these smugglers and will enforce the law strictly. Safe patrol!',
     durationMs: 6400,
   },
+  step6_kavantissa_alert: {
+    id: 'step6_kavantissa_alert',
+    speaker: 'hq',
+    si: 'හදිසි පණිවිඩයක් ඇල්ෆා-වන්! පුරාණ නටබුන් ළඟ හොර විදුලි වැටකට අහුවෙලා කාවන්තිස්ස දළ ඇතා තුවාල වෙලා ඉන්නවා! ඉක්මනට ගිහින් විදුලි වැට විසන්ධි කරලා ඇතාට ප්‍රතිකාර කරන්න!',
+    en: 'Urgent alert Alpha-One! Majestic tusker Kavantissa is injured and trapped by an illegal electric fence near the Ancient Ruins! Rush there, shut off the fence power, and save him!',
+    durationMs: 7400,
+  },
+  step6_kavantissa_saved: {
+    id: 'step6_kavantissa_saved',
+    speaker: 'officer',
+    si: 'කන්ට්‍රෝල්, අපි කාවන්තිස්ස ඇතා බේරගත්තා! තවත් කාවන්තිස්ස කෙනෙක් අපට අහිමි නොවෙන්න වනජීවීන් රැකගමු! ඕවර්!',
+    en: 'Control, we saved Kavantissa! May we never lose another Kavantissa—let us protect our wildlife forever! Over!',
+    durationMs: 6200,
+  },
 };
 
 export class RadioVoiceSystem {

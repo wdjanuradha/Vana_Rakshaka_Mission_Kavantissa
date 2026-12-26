@@ -1,9 +1,8 @@
 // Vana Rakshaka: Legacy of Kavantissa (වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම)
-// Stage 2 Main Game Orchestrator — Spoken Sinhala Default (si)
-// Connects Physical Sky & Authentic Wewa World, Sculpted Officer, Beveled 4x4 Jeep,
-// Realistic Weapon Switching (Torch / Pistol / Ali-Wedi), Survival HUD, Sculpted Wildlife
-// (Charging Elephant + Snared Spotted Deer), 3 Fleeing Illegal Loggers, Police Checkpost Handover,
-// Circular Tactical Radar Minimap, 3D Waypoints, and 3-Layer Sinhala Walkie-Talkie Comms.
+// Stage 4 Viral Launch & Final Polish Pack Main Orchestrator
+// Features Cinematic Loading Screen, Auto-FPS Mobile Guard, Camera Sensitivity Slider,
+// Player Name & Google Sheets Top-20 Leaderboard, Viral 1080x1920 WhatsApp Status Certificate,
+// Soft Aim-Assist + Hitmarkers, Wildlife Conservation Lore Toasts, & Full 6-Step Kavantissa Finale!
 
 import * as THREE from 'three';
 import { JungleAudio } from './audio.js';
@@ -18,19 +17,32 @@ import { SurvivalHUD } from './hud.js';
 import { WeaponSystem } from './weapons.js';
 import { WildlifeManager } from './wildlife.js';
 import { IllegalLoggersManager } from './loggers.js';
+import { WildlifeLoreSystem } from './lore.js';
+import { KavantissaFinaleManager } from './kavantissa.js';
+import {
+  getSavedPlayerName,
+  savePlayerName,
+  getRankInfo,
+  fetchLeaderboard,
+  submitScore,
+} from './leaderboard.js';
+import { downloadCertificatePNG, shareCertificate } from './certificate.js';
+
+const LOADING_TIPS = [
+  '💡 ඉඟිය: කැමරාව මාරු කිරීමට 👁️ CAM බට්න් එක (හෝ V) ඔබන්න',
+  '💡 ඉඟිය: සතුන් පන්නන්න අලි වෙඩි තුවක්කුව (3) පාවිච්චි කරන්න — පිස්ටලයෙන් වෙඩි තියන්න එපා!',
+  '💡 ඉඟිය: ජාවාරම්කරුවන්ට පිස්ටලයෙන් වෙඩි දෙකක් වැදුණම යටත් වෙනවා — ඊටපස්සේ E ඔබා අත්අඩංගුවට ගන්න',
+  '💡 ඉඟිය: දිවා / රාත්‍රී මාරු කරලා කණාමැදිරියන් සහ හෙඩ්ලයිට් රාත්‍රී මුර සංචාරය අත්විඳින්න (N)',
+];
 
 const I18N = {
   si: {
-    gameSubtitle: 'කාවන්තිස්ස උපහාර මෙහෙයුම · 2 වන අදියර',
+    gameSubtitle: 'කාවන්තිස්ස උපහාර මෙහෙයුම · Legacy of Kavantissa',
     startDesc:
-      'කැලේ ඇතුළේ හොරෙන් ගස් කපන ජාවාරම්කාරයෝ ටික අල්ලන්න වනජීවී මුර සංචාරයට සූදානම් වෙන්න! පිස්ටලයයි අලි වෙඩි තුවක්කුවයි අරන් ජීප් එකෙන් වැව් පාරේ ඝන කැලෑවට යන්න, වන සතුන් ආරක්ෂා කරලා ජාවාරම්කාරයෝ පොලිසියට භාර දෙන්න.',
-    startQualLabel: 'ග්‍රැෆික් තත්ත්වය:',
-    qualBtnHigh: 'ඉහළ',
-    qualBtnPerf: 'වේගවත්',
-    featArms: 'පිස්ටලය + අලි වෙඩි (1-3)',
-    featWild: 'වන අලි + මුවා බේරාගැනීම',
-    featLoggers: 'දැව ජාවාරම්කරුවන් ඇල්ලීම',
-    featPolice: 'පොලිස් මුරපොළට භාරදීම',
+      'වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් අල්ලලා පොලිසියට භාර දෙන්න, හොර විදුලි වැටෙන් කාවන්තිස්ස දළ ඇතා බේරාගන්න!',
+    startQualLabel: 'ග්‍රැෆික්:',
+    qualBtnHigh: 'ඉහළ (High)',
+    qualBtnLow: 'වේගවත් (Low)',
     btnStart: 'මෙහෙයුම අරඹන්න',
     startFoot: 'පරිගණක: WASD + මවුස් + 1/2/3 ආයුධ + Click වෙඩි · ජංගම: ජොයිස්ටික් + ස්පර්ශ පාලන',
     modeFoot: 'පයින් ගමන · වනජීවී නිලධාරී',
@@ -52,6 +64,8 @@ const I18N = {
     rescueDeer: 'මුවා මඳුවෙන් බේරාගන්න',
     arrestLogger: 'අත්අඩංගුවට ගන්න',
     handoverPolice: 'පොලිසියට සැකකරුවන් භාර දෙන්න',
+    cutFence: 'හොර විදුලි වැට විසන්ධි කරන්න',
+    treatKavantissa: 'කාවන්තිස්ස ඇතාට ප්‍රතිකාර කරන්න',
     btnCam: 'කැමරා',
     btnLight: 'ආලෝකය',
     btnReload: 'රීලෝඩ්',
@@ -63,6 +77,8 @@ const I18N = {
     btnRescue: 'බේරාගන්න',
     btnArrest: 'අල්ලන්න',
     btnHandover: 'භාරදෙන්න',
+    btnCut: 'විසන්ධි',
+    btnTreat: 'ප්‍රතිකාර',
     btnJump: 'පනින්න',
     btnBrake: 'බ්‍රේක්',
     hintMove: 'ගමන්',
@@ -76,8 +92,9 @@ const I18N = {
     settingsTitle: 'මුර සංචාර සැකසුම්',
     setQuality: 'ග්‍රැෆික් තත්ත්වය',
     qualHigh: 'ඉහළ (High)',
-    qualPerf: 'වේගවත් (Performance)',
-    setAudio: 'වනාන්තර හඬ සහ එන්ජිම',
+    qualLow: 'අඩු / වේගවත් (Low FPS Boost)',
+    setSensitivity: 'කැමරා සංවේදීතාව',
+    setAudio: 'සමස්ත ශබ්දය (Master Sound)',
     setVoice: 'වෝකි-ටෝකි හඬ',
     setTouch: 'ස්පර්ශ පාලන (Touch)',
     optAuto: 'ස්වයංක්‍රීය',
@@ -86,15 +103,15 @@ const I18N = {
     setFps: 'FPS අගය පෙන්වන්න',
     setReset: 'සිරවුණාද? කාර්යාලයට යන්න',
     btnReset: 'බීට්ටු කාර්යාලයට',
-    completeBadge: '🏆 2 වන අදියර සම්පූර්ණයි!',
-    completeTitle: 'මෙහෙයුම සාර්ථකයි!',
-    completeSub: 'Stage 2 Complete · Mission Kavantissa (Stage 3) සඳහා සූදානම්',
+    completeBadge: '🏆 කාවන්තිස්ස උපහාර මෙහෙයුම සම්පූර්ණයි!',
+    completeTitle: 'වනරක්ෂක මෙහෙයුම සාර්ථකයි!',
     repLoggers: 'අත්අඩංගුවට ගත් ජාවාරම්කරුවන්',
-    repElephant: 'වන අලියා ආරක්ෂිතව පන්නා දැමීම',
-    repDeer: 'මඳුවෙන් මුවා බේරාගැනීම',
+    repElephant: 'වන අලියා + මුවා බේරාගැනීම',
+    repKavantissa: 'කාවන්තිස්ස ඇතා බේරාගැනීම',
+    repTime: 'ගතවූ කාලය',
     repTotal: 'මුළු ලකුණු',
     btnContinue: 'නිදහස් මුර සංචාරයට',
-    btnReplay: 'මෙහෙයුම නැවත අරඹන්න',
+    btnReplay: 'නැවත ප්ලේ කරන්න',
     toastFPV: '👁️ පළමු පුද්ගල දර්ශනය (FPV)',
     toastTPV: '👁️ තෙවන පුද්ගල දර්ශනය (TPV)',
     toastEnterJeep: '🚙 4x4 ජීප් රථයට නැග්ගා',
@@ -109,19 +126,17 @@ const I18N = {
     toastMuted: '🔇 හඬ නිහඬ කළා',
     toastUnmuted: '🔊 හඬ සක්‍රීය කළා',
     toastSlotLocked: '🔒 මුලින්ම බීට්ටු කාර්යාලයෙන් ආයුධ ටික ගන්න!',
+    toastCertSaved: '📥 WhatsApp Status සහතිකය බාගත වුණා!',
+    toastShared: '📲 සහතිකය බෙදාගන්න සූදානම්!',
     cardinals: ['උ', 'ඊ', 'නැ', 'ගි', 'ද', 'නි', 'බ', 'ව'],
   },
   en: {
-    gameSubtitle: 'Legacy of Kavantissa · Stage 2',
+    gameSubtitle: 'Legacy of Kavantissa · Full Tribute Campaign',
     startDesc:
-      'Gear up for anti-poaching and anti-logging duty inside the Sri Lankan dry-zone sanctuary! Collect your Service Pistol & Ali-Wedi Deterrent Gun at the Beat Office, drive past the Wewa, protect wildlife, arrest 3 illegal loggers, and deliver them to the Police Checkpost.',
-    startQualLabel: 'Graphics Preset:',
+      'Step into the boots of a Sri Lankan DWC Officer! Patrol by 4x4 Jeep, protect wildlife, chase and arrest 3 illegal loggers, hand them to Police, and rescue Kavantissa the Majestic Tusker from an illegal electric fence.',
+    startQualLabel: 'Graphics:',
     qualBtnHigh: 'High',
-    qualBtnPerf: 'Performance',
-    featArms: 'Pistol + Ali-Wedi (1-3)',
-    featWild: 'Wild Elephant + Deer Rescue',
-    featLoggers: 'Chase & Arrest 3 Loggers',
-    featPolice: 'Police Checkpost Handover',
+    qualBtnLow: 'Low (Mobile FPS)',
     btnStart: 'START PATROL',
     startFoot: 'Desktop: WASD + Mouse + 1/2/3 Weapons + Click Fire · Mobile: Joystick + Touch',
     modeFoot: 'On Foot · DWC Officer',
@@ -143,6 +158,8 @@ const I18N = {
     rescueDeer: 'Free Spotted Deer from Snare',
     arrestLogger: 'Arrest Suspect',
     handoverPolice: 'Hand Over Suspects to Police',
+    cutFence: 'Shut Off Illegal Electric Fence',
+    treatKavantissa: 'Treat & Save Kavantissa Tusker',
     btnCam: 'CAM',
     btnLight: 'LIGHT',
     btnReload: 'RELOAD',
@@ -154,6 +171,8 @@ const I18N = {
     btnRescue: 'RESCUE',
     btnArrest: 'ARREST',
     btnHandover: 'HANDOVER',
+    btnCut: 'CUT',
+    btnTreat: 'SAVE',
     btnJump: 'JUMP',
     btnBrake: 'BRAKE',
     hintMove: 'Move',
@@ -167,8 +186,9 @@ const I18N = {
     settingsTitle: 'Patrol Settings',
     setQuality: 'Graphics Quality',
     qualHigh: 'High (Detailed Shadows)',
-    qualPerf: 'Performance (Mobile / Battery)',
-    setAudio: 'Jungle Audio & Engine',
+    qualLow: 'Low (Max Mobile FPS)',
+    setSensitivity: 'Camera Sensitivity',
+    setAudio: 'Master Sound',
     setVoice: 'Walkie-Talkie Voice',
     setTouch: 'Touch Controls',
     optAuto: 'Auto Detect',
@@ -177,15 +197,15 @@ const I18N = {
     setFps: 'Show FPS Counter',
     setReset: 'Stuck? Return to Outpost',
     btnReset: 'Reset to Beat Office',
-    completeBadge: '🏆 STAGE 2 COMPLETE!',
+    completeBadge: '🏆 LEGACY OF KAVANTISSA COMPLETE!',
     completeTitle: 'Mission Accomplished!',
-    completeSub: 'Ready for Stage 3: Mission Kavantissa',
     repLoggers: 'Illegal Loggers Arrested',
-    repElephant: 'Wild Elephant Safely Deterred',
-    repDeer: 'Snared Spotted Deer Rescued',
+    repElephant: 'Wild Elephant + Deer Saved',
+    repKavantissa: 'Kavantissa Tusker Rescued',
+    repTime: 'Completion Time',
     repTotal: 'Total Score',
     btnContinue: 'Continue Free Patrol',
-    btnReplay: 'Replay Stage 2',
+    btnReplay: 'Play Again',
     toastFPV: '👁️ First-Person View (FPV)',
     toastTPV: '👁️ Third-Person View (TPV)',
     toastEnterJeep: '🚙 Boarded 4x4 Patrol Jeep',
@@ -200,19 +220,31 @@ const I18N = {
     toastMuted: '🔇 Voice Muted',
     toastUnmuted: '🔊 Voice Enabled',
     toastSlotLocked: '🔒 Collect weapons from the Beat Office Armory first!',
+    toastCertSaved: '📥 Honor Certificate PNG downloaded!',
+    toastShared: '📲 Certificate ready to share!',
     cardinals: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
   },
 };
 
+function formatTimeSec(sec) {
+  const s = Math.max(1, Math.round(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 class VanaRakshakaGame {
   constructor() {
-    this.lang = 'si'; // Default Spoken Sinhala!
+    this.lang = 'si';
     this.started = false;
     this.isFPV = false;
     this.inJeep = false;
     this.nearJeep = false;
-    this.quality = 'high';
     this.voiceMuted = false;
+    this.playerName = getSavedPlayerName();
+    this.lastVictoryStats = null;
+
+    // Auto-FPS Mobile Guard: detect mobile screen to pick smooth default preset
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 820;
+    this.quality = isMobile ? 'low' : 'high';
 
     this.camYaw = Math.PI * 0.6;
     this.camPitch = -0.14;
@@ -227,19 +259,51 @@ class VanaRakshakaGame {
     this.fpsAccum = 0;
 
     this._cacheUI();
+    this._bootWithProgress();
+  }
+
+  _setLoadProgress(pct, statusText) {
+    if (this.elLoadFill) this.elLoadFill.style.width = `${pct}%`;
+    if (this.elLoadPct) this.elLoadPct.textContent = `${pct}%`;
+    if (this.elLoadStatus && statusText) this.elLoadStatus.textContent = statusText;
+  }
+
+  async _bootWithProgress() {
+    let tipIdx = 0;
+    const tipTimer = setInterval(() => {
+      tipIdx = (tipIdx + 1) % LOADING_TIPS.length;
+      if (this.elLoadTip) this.elLoadTip.textContent = LOADING_TIPS[tipIdx];
+    }, 2400);
+
+    const nextTick = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+    this._setLoadProgress(18, '3D එන්ජිම සහ ආලෝකකරණය සකසමින්...');
+    await nextTick();
     this._initThree();
 
+    this._setLoadProgress(42, 'වැව, ඝන වනාන්තරය සහ පරිසරය නිර්මාණය වෙමින්...');
+    await nextTick();
     this.audio = new JungleAudio();
     this.hud = new SurvivalHUD();
+    this.lore = new WildlifeLoreSystem(this.audio);
     this.world = new SanctuaryWorld(this.scene);
+
+    this._setLoadProgress(68, 'වනජීවී නිලධාරියා සහ 4x4 ජීප් රථය සකසමින්...');
+    await nextTick();
     this.player = new WildlifeOfficer(this.scene, this.world, this.audio);
     this.jeep = new WildlifePatrolJeep(this.scene, this.world, this.audio);
     this.voice = new RadioVoiceSystem(this.audio);
     this.minimap = new TacticalMinimap(this.world);
+
+    this._setLoadProgress(88, 'වන සතුන්, කාවන්තිස්ස ඇතා සහ මෙහෙයුම් සූදානම් කරමින්...');
+    await nextTick();
     this.weapons = new WeaponSystem(this.scene, this.camera, this.player, this.audio, this.voice, this.hud);
-    this.wildlife = new WildlifeManager(this.scene, this.world, this.audio, this.voice, this.hud);
+    this.wildlife = new WildlifeManager(this.scene, this.world, this.audio, this.voice, this.hud, this.lore);
     this.loggers = new IllegalLoggersManager(this.scene, this.world, this.audio, this.voice, this.hud);
-    this.missions = new MissionDirector(this.scene, this.world, this.voice, this.hud, this.audio);
+    this.kavantissa = new KavantissaFinaleManager(this.scene, this.world, this.audio, this.voice, this.hud, this.lore);
+    this.missions = new MissionDirector(this.scene, this.world, this.voice, this.hud, this.audio, {
+      onMissionVictory: (stats) => this._handleMissionVictory(stats),
+    });
 
     this.scene.add(this.camera);
     this.player.attachFpvViewmodelTo(this.camera);
@@ -261,17 +325,39 @@ class VanaRakshakaGame {
 
     this._bindUIEvents();
     this._applyLanguage();
-    this.applyQuality('high');
+    this.applyQuality(this.quality);
 
+    // Pre-fill saved player name input
+    if (this.elNameInput) {
+      const saved = localStorage.getItem('vr_player_name_v1') || '';
+      this.elNameInput.value = saved;
+    }
+
+    this._setLoadProgress(100, 'සියල්ල සූදානම්! සුබ මුර සංචාරයක්!');
     window.VanaRakshaka = this;
 
     this.clock = new THREE.Clock();
     this._animate();
+
+    setTimeout(() => {
+      clearInterval(tipTimer);
+      if (this.elLoadScreen) {
+        this.elLoadScreen.classList.add('fade-out');
+        setTimeout(() => this.elLoadScreen.classList.add('hidden'), 560);
+      }
+    }, 360);
   }
 
   _cacheUI() {
+    this.elLoadScreen = document.getElementById('loading-screen');
+    this.elLoadFill = document.getElementById('loading-bar-fill');
+    this.elLoadPct = document.getElementById('loading-percent');
+    this.elLoadStatus = document.getElementById('loading-status');
+    this.elLoadTip = document.getElementById('loading-tip');
+
     this.container = document.getElementById('game-container');
     this.elStartScreen = document.getElementById('start-screen');
+    this.elNameInput = document.getElementById('player-name-input');
     this.elHudTop = document.getElementById('hud-top');
     this.elInteractPrompt = document.getElementById('interact-prompt');
     this.elInteractText = document.getElementById('interact-text');
@@ -296,7 +382,7 @@ class VanaRakshakaGame {
     this.elBtnLangSi = document.getElementById('btn-lang-si');
     this.elBtnLangEn = document.getElementById('btn-lang-en');
     this.elBtnQualHigh = document.getElementById('btn-qual-high');
-    this.elBtnQualPerf = document.getElementById('btn-qual-perf');
+    this.elBtnQualLow = document.getElementById('btn-qual-low');
 
     this.elTouchJeep = document.getElementById('touch-jeep');
     this.elTouchJeepIcon = document.getElementById('touch-jeep-icon');
@@ -307,7 +393,13 @@ class VanaRakshakaGame {
 
     this.elSettingsModal = document.getElementById('settings-modal');
     this.elCompleteModal = document.getElementById('mission-complete-modal');
+    this.elLbModal = document.getElementById('leaderboard-modal');
+    this.elLbList = document.getElementById('lb-list');
+    this.elLbSource = document.getElementById('lb-source-badge');
+
     this.elSelectQuality = document.getElementById('select-quality');
+    this.elSliderSens = document.getElementById('slider-sensitivity');
+    this.elValSens = document.getElementById('val-sensitivity');
     this.elToggleAudio = document.getElementById('toggle-audio');
     this.elToggleVoice = document.getElementById('toggle-voice');
     this.elSelectTouch = document.getElementById('select-touch');
@@ -316,7 +408,6 @@ class VanaRakshakaGame {
 
   _initThree() {
     this.scene = new THREE.Scene();
-
     this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.12, 420);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -341,8 +432,34 @@ class VanaRakshakaGame {
     this.elBtnLangSi.addEventListener('click', () => this.setLanguage('si'));
     this.elBtnLangEn.addEventListener('click', () => this.setLanguage('en'));
     this.elBtnQualHigh.addEventListener('click', () => this.applyQuality('high'));
-    this.elBtnQualPerf.addEventListener('click', () => this.applyQuality('performance'));
+    this.elBtnQualLow.addEventListener('click', () => this.applyQuality('low'));
 
+    this.elNameInput?.addEventListener('input', (e) => {
+      this.playerName = savePlayerName(e.target.value);
+    });
+
+    // Leaderboard Modal triggers
+    document.getElementById('btn-start-leaderboard').addEventListener('click', () => this.openLeaderboard());
+    document.getElementById('btn-victory-leaderboard').addEventListener('click', () => this.openLeaderboard());
+    document.getElementById('btn-close-lb').addEventListener('click', () => this.elLbModal.classList.add('hidden'));
+    this.elLbModal.addEventListener('click', (e) => {
+      if (e.target === this.elLbModal) this.elLbModal.classList.add('hidden');
+    });
+
+    // Viral Certificate Download & Share Actions
+    document.getElementById('btn-download-cert').addEventListener('click', () => {
+      const stats = this.lastVictoryStats || this._buildCurrentStats();
+      downloadCertificatePNG(stats);
+      this.showToast(this.t('toastCertSaved'));
+    });
+
+    document.getElementById('btn-share-cert').addEventListener('click', async () => {
+      const stats = this.lastVictoryStats || this._buildCurrentStats();
+      await shareCertificate(stats);
+      this.showToast(this.t('toastShared'));
+    });
+
+    // HUD Quick Buttons
     document.getElementById('btn-lang').addEventListener('click', () => {
       this.setLanguage(this.lang === 'si' ? 'en' : 'si');
     });
@@ -351,6 +468,7 @@ class VanaRakshakaGame {
     document.getElementById('btn-voice-mute').addEventListener('click', () => this.toggleVoiceMute());
     document.getElementById('btn-interact-prompt').addEventListener('click', () => this.handleContextInteract());
 
+    // Settings / Pause Modal
     document.getElementById('btn-settings').addEventListener('click', () => {
       this.elSettingsModal.classList.remove('hidden');
       if (document.pointerLockElement) document.exitPointerLock?.();
@@ -363,6 +481,11 @@ class VanaRakshakaGame {
     });
 
     this.elSelectQuality.addEventListener('change', (e) => this.applyQuality(e.target.value));
+    this.elSliderSens.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value) || 1.0;
+      this.controls.setSensitivity(val);
+      if (this.elValSens) this.elValSens.textContent = `${val.toFixed(1)}x`;
+    });
     this.elToggleAudio.addEventListener('change', (e) => this.audio.setEnabled(e.target.checked));
     this.elToggleVoice.addEventListener('change', (e) => this.setVoiceMuted(!e.target.checked));
     this.elSelectTouch.addEventListener('change', (e) => this.controls.setTouchMode(e.target.value));
@@ -374,29 +497,120 @@ class VanaRakshakaGame {
       this.elSettingsModal.classList.add('hidden');
     });
 
+    // Victory Modal Navigation
     document.getElementById('btn-continue-patrol').addEventListener('click', () => {
       this.elCompleteModal.classList.add('hidden');
     });
     document.getElementById('btn-replay-mission').addEventListener('click', () => {
       this.elCompleteModal.classList.add('hidden');
-      this.restartStage2();
+      this.restartCampaign();
+    });
+  }
+
+  _buildCurrentStats() {
+    return {
+      playerName: this.playerName,
+      score: this.hud.score,
+      rescuedCount: 1 + (this.wildlife.deer.state === 'rescued' ? 1 : 0) + (this.wildlife.elephant.state === 'deterred' ? 1 : 0),
+      arrestedCount: this.loggers.getArrestedCount(),
+      timeSec: this.missions.getElapsedSeconds(),
+    };
+  }
+
+  async _handleMissionVictory(stats) {
+    this.playerName = savePlayerName(this.elNameInput?.value || this.playerName);
+    const rankObj = getRankInfo(stats.score, this.lang);
+
+    this.lastVictoryStats = {
+      playerName: this.playerName,
+      score: stats.score,
+      rescuedCount: stats.rescuedCount,
+      arrestedCount: stats.arrestedCount,
+      timeSec: stats.timeSec,
+    };
+
+    // Auto-submit score to Google Sheets / local hybrid Leaderboard!
+    await submitScore({
+      name: this.playerName,
+      score: stats.score,
+      rank: rankObj.si,
+      timeSec: stats.timeSec,
+    });
+
+    // Populate Grand Victory Modal
+    const elRank = document.getElementById('complete-rank-pill');
+    const elLog = document.getElementById('rep-loggers');
+    const elEle = document.getElementById('rep-elephant');
+    const elKav = document.getElementById('rep-kavantissa');
+    const elTime = document.getElementById('rep-time');
+    const elScore = document.getElementById('rep-score');
+
+    if (elRank) elRank.textContent = rankObj.label;
+    if (elLog) elLog.textContent = `${stats.arrestedCount} / 3`;
+    if (elEle) elEle.textContent = `${stats.elephantDeterred ? '🐘 ✓' : '—'} · ${stats.deerRescued ? '🦌 ✓' : '—'}`;
+    if (elKav) elKav.textContent = '🐘 ✓ (+500)';
+    if (elTime) elTime.textContent = formatTimeSec(stats.timeSec);
+    if (elScore) elScore.textContent = String(stats.score);
+
+    this.elCompleteModal.classList.remove('hidden');
+  }
+
+  async openLeaderboard() {
+    this.elLbModal.classList.remove('hidden');
+    this.elLbList.innerHTML = '<div class="lb-loading">ලකුණු පුවරුව පූරණය වෙමින් පවතී...</div>';
+
+    const { online, top } = await fetchLeaderboard();
+    this.elLbSource.textContent = online
+      ? '🌐 සජීවී ලංකා ලකුණු පුවරුව'
+      : 'දේශීය ලකුණු පුවරුව';
+
+    const curName = savePlayerName(this.elNameInput?.value || this.playerName);
+    const medals = ['🥇', '🥈', '🥉'];
+
+    this.elLbList.innerHTML = '';
+    top.forEach((row, idx) => {
+      const div = document.createElement('div');
+      const isMe = row.name === curName;
+      div.className = `lb-row${isMe ? ' highlight-me' : ''}`;
+
+      const posEl = document.createElement('div');
+      posEl.className = 'lb-pos';
+      posEl.textContent = idx < 3 ? medals[idx] : `#${idx + 1}`;
+
+      const infoEl = document.createElement('div');
+      infoEl.className = 'lb-info';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'lb-name';
+      nameEl.textContent = row.name;
+      const rankEl = document.createElement('div');
+      rankEl.className = 'lb-rank';
+      rankEl.textContent = `${row.rank || '🌿 වනජීවී මිතුරා'} · ${formatTimeSec(row.timeSec)}`;
+      infoEl.append(nameEl, rankEl);
+
+      const scoreEl = document.createElement('div');
+      scoreEl.className = 'lb-score';
+      scoreEl.textContent = String(row.score);
+
+      div.append(posEl, infoEl, scoreEl);
+      this.elLbList.appendChild(div);
     });
   }
 
   startPatrol() {
+    this.playerName = savePlayerName(this.elNameInput?.value || this.playerName);
     this.audio.init();
     this.audio.playClick(true);
     this.started = true;
     this.elStartScreen.classList.add('hidden');
     this.elHudTop.classList.remove('hidden');
     this.controls.setActive(true);
-    this.camYaw = Math.PI * 1.45; // Face Beat Office Armory Rack & Jeep cleanly
+    this.camYaw = Math.PI * 1.45;
     this.camPitch = -0.14;
     this._syncModeHUD();
-    this.missions.startStage2();
+    this.missions.startCampaign();
   }
 
-  restartStage2() {
+  restartCampaign() {
     if (this.inJeep) this.exitJeep(true);
     this.player.resetToBeatOffice();
     this.jeep.resetToBeatOffice();
@@ -404,7 +618,9 @@ class VanaRakshakaGame {
     this.weapons.reset();
     this.wildlife.reset();
     this.loggers.reset();
-    this.missions.startStage2();
+    this.kavantissa.reset();
+    this.lore.reset();
+    this.missions.startCampaign();
   }
 
   resetToBeatOffice() {
@@ -417,14 +633,14 @@ class VanaRakshakaGame {
   }
 
   applyQuality(level) {
-    this.quality = level === 'performance' ? 'performance' : 'high';
+    this.quality = level === 'low' || level === 'performance' ? 'low' : 'high';
     const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio(Math.min(dpr, this.quality === 'performance' ? 1.0 : 1.5));
+    this.renderer.setPixelRatio(Math.min(dpr, this.quality === 'low' ? 1.0 : 1.5));
     this.world.setQuality(this.quality);
 
     if (this.elSelectQuality) this.elSelectQuality.value = this.quality;
     this.elBtnQualHigh?.classList.toggle('active', this.quality === 'high');
-    this.elBtnQualPerf?.classList.toggle('active', this.quality === 'performance');
+    this.elBtnQualLow?.classList.toggle('active', this.quality === 'low');
   }
 
   t(key) {
@@ -449,6 +665,7 @@ class VanaRakshakaGame {
     });
 
     this.hud.setLanguage(this.lang);
+    this.lore.setLanguage(this.lang);
     this.voice.setLanguage(this.lang);
     this.missions.setLanguage(this.lang);
     this._syncModeHUD();
@@ -458,15 +675,27 @@ class VanaRakshakaGame {
   selectWeaponSlot(slot) {
     if (this.inJeep) return;
     const ok = this.weapons.equipSlot(slot);
-    if (!ok) {
-      this.showToast(this.t('toastSlotLocked'));
-    }
+    if (!ok) this.showToast(this.t('toastSlotLocked'));
   }
 
   handleWeaponFire() {
     if (!this.started || this.inJeep) return;
     if (this.weapons.activeSlot === 1) return;
-    this.weapons.fire({ wildlife: this.wildlife, loggers: this.loggers });
+
+    this.weapons.fire({
+      wildlife: this.wildlife,
+      loggers: this.loggers,
+      // Soft Aim-Assist subtle camera nudge toward locked logger on fire!
+      onCameraNudge: (torsoPos) => {
+        const dx = torsoPos.x - this.player.position.x;
+        const dz = torsoPos.z - this.player.position.z;
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = targetYaw - this.camYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.camYaw += diff * 0.28;
+      },
+    });
   }
 
   toggleVoiceMute() {
@@ -529,7 +758,6 @@ class VanaRakshakaGame {
     }
   }
 
-  // Unified Priority Context Interaction [E]
   handleContextInteract() {
     const focusPos = this.inJeep ? this.jeep.position : this.player.position;
 
@@ -540,26 +768,40 @@ class VanaRakshakaGame {
       return;
     }
 
-    // 2. Police Checkpost Suspect Handover (works from Jeep or on foot!)
-    if (this.missions.canHandOverAtPolice(focusPos)) {
-      this.missions.completePoliceHandover(this.loggers, this.wildlife);
+    // 2. Kavantissa Finale: Cut Illegal Electric Fence
+    if (this.kavantissa.canCutFence(this.player.position, this.inJeep)) {
+      this.kavantissa.cutElectricFence();
       return;
     }
 
-    // 3. Arrest Surrendered Illegal Logger
+    // 3. Kavantissa Finale: Treat & Save Injured Majestic Tusker Kavantissa!
+    if (this.kavantissa.canTreatKavantissa(this.player.position, this.inJeep)) {
+      if (this.kavantissa.treatKavantissa()) {
+        this.missions.onKavantissaRescued(this.loggers, this.wildlife);
+      }
+      return;
+    }
+
+    // 4. Police Checkpost Suspect Handover
+    if (this.missions.canHandOverAtPolice(focusPos)) {
+      this.missions.completePoliceHandover(this.loggers);
+      return;
+    }
+
+    // 5. Arrest Surrendered Illegal Logger
     const arrestTarget = this.loggers.getArrestableLogger(this.player.position, this.inJeep);
     if (arrestTarget) {
       this.loggers.arrestLogger(arrestTarget);
       return;
     }
 
-    // 4. Rescue Snared Spotted Deer
+    // 6. Rescue Snared Spotted Deer
     if (this.wildlife.canRescueDeer()) {
       this.wildlife.rescueDeer();
       return;
     }
 
-    // 5. Enter / Exit 4x4 Wildlife Patrol Jeep
+    // 7. Enter / Exit 4x4 Wildlife Patrol Jeep
     if (this.inJeep) {
       this.exitJeep(false);
     } else if (this.nearJeep) {
@@ -647,7 +889,6 @@ class VanaRakshakaGame {
     const desiredLook = new THREE.Vector3();
 
     if (!this.started) {
-      // Cinematic Golden-Hour orbit overlooking Beat Office, 4x4 Jeep & Kavantissa Wewa
       const t = performance.now() * 0.00014;
       const center = new THREE.Vector3(6, 2.2, -2);
       desiredPos.set(center.x + Math.cos(t) * 24, center.y + 7.2, center.z + Math.sin(t) * 24);
@@ -773,6 +1014,10 @@ class VanaRakshakaGame {
   _updateCompassPromptsAndRadar(dt, focusPos, wpInfo) {
     this.elLocationLabel.textContent = this.world.getNearestLocation(focusPos.x, focusPos.z, this.lang);
 
+    // Trigger Lore #1 (Ancient Wewa Network) when approaching Kavantissa Wewa!
+    const distWewa = Math.hypot(focusPos.x - this.world.wewaCenter.x, focusPos.z - this.world.wewaCenter.z);
+    if (distWewa < 56) this.lore.trigger('wewa');
+
     if (this.inJeep) {
       this.elSpeedValue.textContent = String(this.jeep.getSpeedKmh());
     }
@@ -786,6 +1031,14 @@ class VanaRakshakaGame {
       promptIcon = '🔫';
       promptText = this.t('collectArmory');
       touchText = this.t('btnTake');
+    } else if (this.kavantissa.canCutFence(this.player.position, this.inJeep)) {
+      promptIcon = '⚡';
+      promptText = this.t('cutFence');
+      touchText = this.t('btnCut');
+    } else if (this.kavantissa.canTreatKavantissa(this.player.position, this.inJeep)) {
+      promptIcon = '🐘';
+      promptText = this.t('treatKavantissa');
+      touchText = this.t('btnTreat');
     } else if (this.missions.canHandOverAtPolice(focusPos)) {
       promptIcon = '🚔';
       promptText = this.t('handoverPolice');
@@ -828,7 +1081,6 @@ class VanaRakshakaGame {
       }
     }
 
-    // Compass heading & Radar Minimap
     const lookVec = new THREE.Vector3();
     this.camera.getWorldDirection(lookVec);
     const headingRad = Math.atan2(lookVec.x, -lookVec.z);
@@ -904,9 +1156,10 @@ class VanaRakshakaGame {
     this._updateCamera(dt, input);
 
     if (this.started) {
-      this.weapons.update(dt, { wildlife: this.wildlife });
+      this.weapons.update(dt, { wildlife: this.wildlife, loggers: this.loggers });
       this.wildlife.update(dt, { playerPos: this.player.position, inJeep: this.inJeep, player: this.player });
       this.loggers.update(dt, { playerPos: this.player.position, inJeep: this.inJeep });
+      this.kavantissa.update(dt, { playerPos: focusPos, active: this.missions.step >= 6 });
 
       const wpInfo = this.missions.update(dt, {
         focusPos,
@@ -914,6 +1167,7 @@ class VanaRakshakaGame {
         jeepPos: this.jeep.position,
         inJeep: this.inJeep,
         loggers: this.loggers,
+        kavantissa: this.kavantissa,
       });
 
       this._updateCompassPromptsAndRadar(dt, focusPos, wpInfo);
@@ -924,7 +1178,6 @@ class VanaRakshakaGame {
       });
     }
 
-    // Spatial Deep-Jungle & Directional Chainsaw Audio
     this.audio.update(dt, {
       nightFactor: this.world.nightFactor,
       deepJungleFactor: this.world.deepJungleFactor,

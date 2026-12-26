@@ -9,8 +9,8 @@ import {
   createJeepPaintPBR,
   createTireTreadPBR,
   createDustPuffTexture,
-  tryLoadOptionalGLB,
 } from './textures.js';
+import { loadOptionalModel } from './modelLoader.js';
 
 export class WildlifePatrolJeep {
   constructor(scene, world, audio) {
@@ -60,16 +60,13 @@ export class WildlifePatrolJeep {
   }
 
   async _trySwapOptionalGLB() {
-    const gltf = await tryLoadOptionalGLB('assets/models/jeep.glb');
-    if (!gltf) return;
-    const model = gltf.scene;
-    const box = new THREE.Box3().setFromObject(model);
-    const len = box.max.z - box.min.z || 4.4;
-    const scale = 4.4 / len;
-    model.scale.setScalar(scale);
-    model.position.y = -box.min.y * scale;
+    const loaded = await loadOptionalModel('assets/models/jeep.glb', {
+      targetLength: 4.4,
+      groundToZero: true,
+    });
+    if (!loaded) return;
     this.proceduralVisuals.visible = false;
-    this.chassisGroup.add(model);
+    this.chassisGroup.add(loaded.scene);
   }
 
   _makeDecalTexture(line1, line2) {
@@ -80,15 +77,28 @@ export class WildlifePatrolJeep {
     ctx.fillStyle = '#3b4f30';
     ctx.fillRect(0, 0, 512, 128);
     ctx.fillStyle = '#ece7d6';
-    ctx.fillRect(0, 10, 512, 14);
-    ctx.fillRect(0, 104, 512, 10);
-    ctx.fillStyle = '#f8f5e9';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(line1, 256, 60);
+    ctx.fillRect(0, 8, 512, 12);
+    ctx.fillRect(0, 108, 512, 10);
+
+    // Gold DWC circular emblem on left of door decal
+    ctx.beginPath();
+    ctx.arc(54, 64, 30, 0, Math.PI * 2);
+    ctx.fillStyle = '#194025';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#f0c05a';
+    ctx.stroke();
     ctx.fillStyle = '#f0c05a';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('DWC', 54, 71);
+
+    ctx.fillStyle = '#f8f5e9';
     ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(line2, 256, 92);
+    ctx.fillText(line1, 290, 56);
+    ctx.fillStyle = '#f0c05a';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(line2, 290, 92);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -158,9 +168,9 @@ export class WildlifePatrolJeep {
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, 250, 58);
     ctx.fillStyle = '#141414';
-    ctx.font = 'bold 34px monospace';
+    ctx.font = 'bold 30px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('SL DWC-01', 128, 44);
+    ctx.fillText('WP · DWC 4041', 128, 43);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -276,7 +286,7 @@ export class WildlifePatrolJeep {
     }
 
     // DWC Bilingual Door Decals
-    const decalTex = this._makeDecalTexture('DWC PATROL', 'වනජීවී මුර රථය');
+    const decalTex = this._makeDecalTexture('වනජීවී සංරක්ෂණ දෙපාර්තමේන්තුව', 'DWC PATROL · SRI LANKA');
     const decalMat = new THREE.MeshStandardMaterial({ map: decalTex, roughness: 0.58 });
     const leftDecal = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.38), decalMat);
     leftDecal.position.set(0.925, 0.98, -0.05);

@@ -272,7 +272,8 @@ export class IllegalLoggersManager {
       const dOrigin = ray.origin.distanceTo(center);
       if (dOrigin > bestDist) continue;
       ray.closestPointToPoint(center, pt);
-      if (pt.clone().sub(ray.origin).dot(ray.direction) > 0 && pt.distanceTo(center) <= 0.85) {
+      // Generous mobile-friendly hit capsule radius (1.15m)
+      if (pt.clone().sub(ray.origin).dot(ray.direction) > 0 && pt.distanceTo(center) <= 1.15) {
         bestDist = dOrigin;
         bestHit = { logger: lg, point: pt.clone() };
       }
@@ -282,8 +283,7 @@ export class IllegalLoggersManager {
       const lg = bestHit.logger;
       if (!this.spotted) this._triggerScatter();
       lg.hits++;
-      lg.staggerTimer = 0.65;
-      this.audio.playClick(true);
+      lg.staggerTimer = 0.72;
 
       if (lg.hits >= 2) {
         // Surrender pose: drop to knees with hands raised high!
@@ -293,6 +293,9 @@ export class IllegalLoggersManager {
         lg.leftArm.rotation.set(-2.75, 0, -0.2);
         lg.rightArm.rotation.set(-2.75, 0, 0.2);
         lg.markerMat.color.setHex(0xffc940);
+        this.hud.showFloatingStatus(this.hud.lang === 'en' ? '🙌 Surrendered! Press E' : '🙌 යටත් වුණා! අල්ලන්න [E]');
+      } else {
+        this.hud.showFloatingStatus(this.hud.lang === 'en' ? '🎯 Hit! (1/2)' : '🎯 හරි! තව එකක් (1/2)');
       }
       return bestHit;
     }

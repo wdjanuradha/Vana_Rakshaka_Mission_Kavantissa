@@ -20,6 +20,8 @@ export class SurvivalHUD {
     this.elVignette = document.getElementById('damage-vignette');
     this.elWeaponBar = document.getElementById('weapon-bar');
     this.elCrosshair = document.getElementById('crosshair');
+    this.elHitmarker = document.getElementById('hitmarker');
+    this.elAimLockLabel = document.getElementById('aim-lock-label');
 
     this.slotEls = [
       document.getElementById('slot-1'),
@@ -155,5 +157,34 @@ export class SurvivalHUD {
     if (!this.elCrosshair) return;
     this.elCrosshair.classList.add('bloom');
     setTimeout(() => this.elCrosshair.classList.remove('bloom'), 130);
+  }
+
+  setAimLocked(locked) {
+    if (this.elCrosshair) this.elCrosshair.classList.toggle('locked', locked);
+    if (this.elAimLockLabel) {
+      this.elAimLockLabel.textContent = this.lang === 'en' ? '🎯 Target Locked' : '🎯 ඉලක්කය ලොක් විය';
+      this.elAimLockLabel.classList.toggle('hidden', !locked);
+    }
+  }
+
+  flashHitmarker() {
+    if (!this.elHitmarker) return;
+    this.elHitmarker.classList.remove('hidden', 'active');
+    void this.elHitmarker.offsetWidth;
+    this.elHitmarker.classList.add('active');
+    clearTimeout(this._hitTimer);
+    this._hitTimer = setTimeout(() => {
+      this.elHitmarker.classList.remove('active');
+      this.elHitmarker.classList.add('hidden');
+    }, 180);
+  }
+
+  showFloatingStatus(text) {
+    if (!this.elPopups) return;
+    const pop = document.createElement('div');
+    pop.className = 'score-pop';
+    pop.textContent = text;
+    this.elPopups.appendChild(pop);
+    setTimeout(() => pop.remove(), 1450);
   }
 }

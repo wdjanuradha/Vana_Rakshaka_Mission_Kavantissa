@@ -433,6 +433,23 @@ export class JungleAudio {
     });
   }
 
+  // Crisp tactile hit confirmation thud when landing a Service Pistol hit on a fleeing logger
+  playHitmarker() {
+    if (!this.initialized || !this.ctx || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(135, now + 0.07);
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
   playRewardChime() {
     if (!this.initialized || !this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;

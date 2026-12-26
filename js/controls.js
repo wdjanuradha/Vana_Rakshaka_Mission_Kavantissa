@@ -37,6 +37,7 @@ export class InputController {
     this.lastTouchLookY = 0;
 
     this.touchMode = 'auto';
+    this.sensitivity = 1.0;
 
     this._cacheElements();
     this._bindKeyboard();
@@ -84,6 +85,10 @@ export class InputController {
   setTouchMode(mode) {
     this.touchMode = mode;
     this.updateTouchVisibility();
+  }
+
+  setSensitivity(mult) {
+    this.sensitivity = Math.max(0.5, Math.min(2.0, Number(mult) || 1.0));
   }
 
   updateTouchVisibility() {
@@ -168,16 +173,16 @@ export class InputController {
     window.addEventListener('mousemove', (e) => {
       if (!this.active) return;
       if (document.pointerLockElement === this.container) {
-        this.lookDeltaX += e.movementX * 0.0028;
-        this.lookDeltaY += e.movementY * 0.0024;
+        this.lookDeltaX += e.movementX * 0.0028 * this.sensitivity;
+        this.lookDeltaY += e.movementY * 0.0024 * this.sensitivity;
       } else if (this.isMouseDragging) {
         const dx = e.clientX - this.lastMouseX;
         const dy = e.clientY - this.lastMouseY;
         this.lastMouseX = e.clientX;
         this.lastMouseY = e.clientY;
         this.mouseMovedDist += Math.hypot(dx, dy);
-        this.lookDeltaX += dx * 0.0048;
-        this.lookDeltaY += dy * 0.004;
+        this.lookDeltaX += dx * 0.0048 * this.sensitivity;
+        this.lookDeltaY += dy * 0.004 * this.sensitivity;
       }
     });
 
@@ -285,8 +290,8 @@ export class InputController {
             const dy = t.clientY - this.lastTouchLookY;
             this.lastTouchLookX = t.clientX;
             this.lastTouchLookY = t.clientY;
-            this.lookDeltaX += dx * 0.0062;
-            this.lookDeltaY += dy * 0.0052;
+            this.lookDeltaX += dx * 0.0062 * this.sensitivity;
+            this.lookDeltaY += dy * 0.0052 * this.sensitivity;
           }
         }
       },
