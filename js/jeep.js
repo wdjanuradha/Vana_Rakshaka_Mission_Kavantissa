@@ -545,6 +545,15 @@ export class WildlifePatrolJeep {
     this.fpvCamAnchor.position.set(-0.42, 1.62, -0.15);
     this.chassisGroup.add(this.fpvCamAnchor);
 
+    // Rear Cargo Bench Anchors for seating the 3 arrested illegal loggers during Step 5 transport!
+    this.rearSuspectAnchors = [];
+    for (const [rx, ry, rz] of [[-0.45, 0.96, -1.18], [0.0, 0.96, -1.42], [0.45, 0.96, -1.18]]) {
+      const a = new THREE.Object3D();
+      a.position.set(rx, ry, rz);
+      this.chassisGroup.add(a);
+      this.rearSuspectAnchors.push(a);
+    }
+
     // 9. Four Detailed Deep-Tread Alloy Wheels
     const wheelCoords = [
       { x: -0.96, y: 0.45, z: 1.34, front: true },

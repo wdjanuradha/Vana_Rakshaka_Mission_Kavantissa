@@ -23,6 +23,9 @@ export class WildlifeOfficer {
     this.inJeep = false;
     this.isFPV = false;
     this.torchOn = false;
+    this.holdingWeapon = false;
+    this.weaponAiming = false;
+    this.isSprintingNow = false;
 
     this.walkCycle = 0;
     this.stepPhase = 0;
@@ -474,10 +477,11 @@ export class WildlifeOfficer {
     this.torso.rotation.set(0, 0, 0);
   }
 
-  update(dt, input, cameraYaw, cameraPitch, camera) {
+  update(dt, input, cameraYaw, cameraPitch, camera, canSprint = true) {
     if (this.inJeep) {
       this.leftArmPivot.rotation.x = -1.05;
       this.rightArmPivot.rotation.x = -1.05;
+      this.isSprintingNow = false;
       this._syncTorchVisuals();
       return;
     }
@@ -495,7 +499,9 @@ export class WildlifeOfficer {
 
     const surface = this.world.getSurfaceType(this.position.x, this.position.z);
     const waterSlow = surface === 'water' ? 0.62 : 1.0;
-    const isSprinting = (input.sprint || moveMag > 0.92) && moveMag > 0.15;
+    const wantsSprint = (input.sprint || moveMag > 0.92) && moveMag > 0.15;
+    const isSprinting = wantsSprint && canSprint;
+    this.isSprintingNow = isSprinting && this.isGrounded;
     const maxSpeed = (isSprinting ? 7.8 : 4.7) * waterSlow;
 
     if (moveMag > 0.05) {
@@ -508,7 +514,7 @@ export class WildlifeOfficer {
       this.velocity.x += (targetVx - this.velocity.x) * Math.min(1, dt * accel);
       this.velocity.z += (targetVz - this.velocity.z) * Math.min(1, dt * accel);
 
-      if (!this.isFPV) {
+      if (!this.isFPV && !this.weaponAiming) {
         const targetYaw = Math.atan2(dirX, dirZ);
         let diff = targetYaw - this.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
@@ -521,7 +527,7 @@ export class WildlifeOfficer {
       this.velocity.z *= Math.max(0, 1 - dt * drag);
     }
 
-    if (this.isFPV) {
+    if (this.isFPV || this.weaponAiming) {
       this.yaw = cameraYaw;
     }
 
@@ -576,8 +582,9 @@ export class WildlifeOfficer {
       this.leftLegPivot.rotation.x = swing;
       this.rightLegPivot.rotation.x = -swing;
 
+      const raisedRight = this.torchOn || this.holdingWeapon;
       this.leftArmPivot.rotation.x = -swing * 0.78;
-      this.rightArmPivot.rotation.x = this.torchOn ? -1.22 + swing * 0.12 : swing * 0.78;
+      this.rightArmPivot.rotation.x = raisedRight ? -1.32 + swing * 0.1 : swing * 0.78;
 
       this.hips.position.y = 0.93 + Math.abs(Math.cos(this.walkCycle)) * 0.045;
       this.torso.rotation.x = 0.055 * speedRatio;
@@ -592,7 +599,8 @@ export class WildlifeOfficer {
       this.leftLegPivot.rotation.x *= 0.82;
       this.rightLegPivot.rotation.x *= 0.82;
       this.leftArmPivot.rotation.x *= 0.82;
-      this.rightArmPivot.rotation.x += ((this.torchOn ? -1.15 : 0) - this.rightArmPivot.rotation.x) * 0.16;
+      const targetRightArm = this.weaponAiming ? -1.48 : this.torchOn || this.holdingWeapon ? -1.18 : 0;
+      this.rightArmPivot.rotation.x += (targetRightArm - this.rightArmPivot.rotation.x) * 0.18;
       this.hips.position.y = 0.93 + breath;
       this.torso.rotation.x *= 0.85;
       this.torso.rotation.y *= 0.85;

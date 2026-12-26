@@ -1,4 +1,6 @@
-// Responsive Mobile Multi-Touch + Desktop Keyboard/Mouse Input Manager
+// Responsive Mobile Multi-Touch + Desktop Keyboard/Mouse Input Manager (Stage 2)
+// Supports WASD, Mouse Drag / Pointer Lock, 1/2/3 & Scroll Weapon Switch, Click Fire, R Reload,
+// Virtual Joystick, Multi-Touch Look, and Mobile Tactile Fire/Reload/Action buttons.
 
 export class InputController {
   constructor(canvasContainer, callbacks = {}) {
@@ -6,14 +8,16 @@ export class InputController {
     this.cb = callbacks;
     this.active = false;
 
-    // Keyboard state
     this.keys = new Set();
     this.jumpQueued = false;
     this.touchHandbrake = false;
     this.touchHorn = false;
 
-    // Mouse look state (drag always works; double-click toggles pointer lock)
+    // Mouse look & click-vs-drag detection
     this.isMouseDragging = false;
+    this.mouseDownX = 0;
+    this.mouseDownY = 0;
+    this.mouseMovedDist = 0;
     this.lastMouseX = 0;
     this.lastMouseY = 0;
     this.lookDeltaX = 0;
@@ -23,16 +27,16 @@ export class InputController {
     this.joyTouchId = null;
     this.joyOriginX = 0;
     this.joyOriginY = 0;
-    this.joyX = 0; // -1..1 (right positive)
-    this.joyY = 0; // -1..1 (forward positive)
-    this.joyMaxRadius = 44;
+    this.joyX = 0;
+    this.joyY = 0;
+    this.joyMaxRadius = 42;
 
     // Touch look pad state
     this.lookTouchId = null;
     this.lastTouchLookX = 0;
     this.lastTouchLookY = 0;
 
-    this.touchMode = 'auto'; // 'auto' | 'on' | 'off'
+    this.touchMode = 'auto';
 
     this._cacheElements();
     this._bindKeyboard();
@@ -52,6 +56,8 @@ export class InputController {
     this.elTouchCam = document.getElementById('touch-cam');
     this.elTouchJeep = document.getElementById('touch-jeep');
     this.elTouchHorn = document.getElementById('touch-horn');
+    this.elTouchFire = document.getElementById('touch-fire');
+    this.elTouchReload = document.getElementById('touch-reload');
   }
 
   setActive(active) {
@@ -108,20 +114,22 @@ export class InputController {
       if (!this.keys.has(code)) {
         this.keys.add(code);
         if (code === 'Space') this.jumpQueued = true;
-        if (code === 'KeyV' && this.cb.onToggleCamera) this.cb.onToggleCamera();
-        if (code === 'KeyE' && this.cb.onEnterExitJeep) this.cb.onEnterExitJeep();
-        if (code === 'KeyF' && this.cb.onToggleLight) this.cb.onToggleLight();
-        if (code === 'KeyN' && this.cb.onToggleDayNight) this.cb.onToggleDayNight();
-        if (code === 'KeyH' && this.cb.onHornChange) this.cb.onHornChange(true);
+        if (code === 'KeyV') this.cb.onToggleCamera?.();
+        if (code === 'KeyE') this.cb.onEnterExitJeep?.();
+        if (code === 'KeyF') this.cb.onToggleLight?.();
+        if (code === 'KeyN') this.cb.onToggleDayNight?.();
+        if (code === 'KeyR') this.cb.onReload?.();
+        if (code === 'Digit1') this.cb.onSelectSlot?.(1);
+        if (code === 'Digit2') this.cb.onSelectSlot?.(2);
+        if (code === 'Digit3') this.cb.onSelectSlot?.(3);
+        if (code === 'KeyH') this.cb.onHornChange?.(true);
       }
     });
 
     window.addEventListener('keyup', (e) => {
       const code = e.code;
       this.keys.delete(code);
-      if (code === 'KeyH' && this.cb.onHornChange) {
-        this.cb.onHornChange(this.touchHorn);
-      }
+      if (code === 'KeyH') this.cb.onHornChange?.(this.touchHorn);
     });
 
     window.addEventListener('blur', () => {
@@ -129,19 +137,25 @@ export class InputController {
       this.isMouseDragging = false;
       this.touchHandbrake = false;
       this.touchHorn = false;
-      if (this.cb.onHornChange) this.cb.onHornChange(false);
+      this.cb.onHornChange?.(false);
     });
   }
 
   _bindMouse() {
     this.container.addEventListener('mousedown', (e) => {
       if (!this.active || e.button !== 0) return;
+      if (document.pointerLockElement === this.container) {
+        this.cb.onFire?.();
+        return;
+      }
       this.isMouseDragging = true;
+      this.mouseDownX = e.clientX;
+      this.mouseDownY = e.clientY;
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
+      this.mouseMovedDist = 0;
     });
 
-    // Double-click canvas to optionally enter FPS Pointer Lock
     this.container.addEventListener('dblclick', () => {
       if (!this.active) return;
       if (document.pointerLockElement === this.container) {
@@ -161,18 +175,35 @@ export class InputController {
         const dy = e.clientY - this.lastMouseY;
         this.lastMouseX = e.clientX;
         this.lastMouseY = e.clientY;
+        this.mouseMovedDist += Math.hypot(dx, dy);
         this.lookDeltaX += dx * 0.0048;
         this.lookDeltaY += dy * 0.004;
       }
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('mouseup', (e) => {
+      if (!this.isMouseDragging) return;
       this.isMouseDragging = false;
+      // Clean left-click (not a camera drag) fires equipped weapon!
+      if (this.active && e.button === 0 && this.mouseMovedDist < 7) {
+        this.cb.onFire?.();
+      }
     });
+
+    // Mouse wheel cycles weapons [1 -> 2 -> 3]
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.active) return;
+        if (Math.abs(e.deltaY) > 10) {
+          this.cb.onCycleSlot?.(e.deltaY > 0 ? 1 : -1);
+        }
+      },
+      { passive: true }
+    );
   }
 
   _bindTouch() {
-    // 1. Virtual Left Joystick
     const updateJoy = (clientX, clientY) => {
       const dx = clientX - this.joyOriginX;
       const dy = clientY - this.joyOriginY;
@@ -184,30 +215,36 @@ export class InputController {
 
       this.elJoyKnob.style.transform = `translate(${kx}px, ${ky}px)`;
       this.joyX = kx / this.joyMaxRadius;
-      this.joyY = -ky / this.joyMaxRadius; // Up on screen = positive forward
+      this.joyY = -ky / this.joyMaxRadius;
     };
 
-    this.elJoyZone.addEventListener('touchstart', (e) => {
-      if (!this.active) return;
-      e.preventDefault();
-      if (this.joyTouchId !== null) return;
-      const t = e.changedTouches[0];
-      this.joyTouchId = t.identifier;
-      const rect = this.elJoyZone.getBoundingClientRect();
-      this.joyOriginX = rect.left + rect.width / 2;
-      this.joyOriginY = rect.top + rect.height / 2;
-      updateJoy(t.clientX, t.clientY);
-    }, { passive: false });
+    this.elJoyZone.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.active) return;
+        e.preventDefault();
+        if (this.joyTouchId !== null) return;
+        const t = e.changedTouches[0];
+        this.joyTouchId = t.identifier;
+        const rect = this.elJoyZone.getBoundingClientRect();
+        this.joyOriginX = rect.left + rect.width / 2;
+        this.joyOriginY = rect.top + rect.height / 2;
+        updateJoy(t.clientX, t.clientY);
+      },
+      { passive: false }
+    );
 
-    this.elJoyZone.addEventListener('touchmove', (e) => {
-      if (!this.active) return;
-      e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.joyTouchId) {
-          updateJoy(t.clientX, t.clientY);
+    this.elJoyZone.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.active) return;
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.joyTouchId) updateJoy(t.clientX, t.clientY);
         }
-      }
-    }, { passive: false });
+      },
+      { passive: false }
+    );
 
     const endJoy = (e) => {
       for (const t of e.changedTouches) {
@@ -222,66 +259,48 @@ export class InputController {
     this.elJoyZone.addEventListener('touchend', endJoy);
     this.elJoyZone.addEventListener('touchcancel', endJoy);
 
-    // Also allow pointer dragging joystick when testing touch controls with mouse
-    let mouseJoyActive = false;
-    this.elJoyZone.addEventListener('mousedown', (e) => {
-      if (!this.active) return;
-      e.stopPropagation();
-      mouseJoyActive = true;
-      const rect = this.elJoyZone.getBoundingClientRect();
-      this.joyOriginX = rect.left + rect.width / 2;
-      this.joyOriginY = rect.top + rect.height / 2;
-      updateJoy(e.clientX, e.clientY);
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (mouseJoyActive) updateJoy(e.clientX, e.clientY);
-    });
-    window.addEventListener('mouseup', () => {
-      if (mouseJoyActive) {
-        mouseJoyActive = false;
-        this.joyX = 0;
-        this.joyY = 0;
-        this._resetJoystickVisual();
-      }
-    });
-
-    // 2. Canvas Touch Look-Around (multi-touch safe)
-    this.container.addEventListener('touchstart', (e) => {
-      if (!this.active) return;
-      for (const t of e.changedTouches) {
-        if (this.lookTouchId === null && t.identifier !== this.joyTouchId) {
-          this.lookTouchId = t.identifier;
-          this.lastTouchLookX = t.clientX;
-          this.lastTouchLookY = t.clientY;
+    // Canvas Touch Look-Around
+    this.container.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!this.active) return;
+        for (const t of e.changedTouches) {
+          if (this.lookTouchId === null && t.identifier !== this.joyTouchId) {
+            this.lookTouchId = t.identifier;
+            this.lastTouchLookX = t.clientX;
+            this.lastTouchLookY = t.clientY;
+          }
         }
-      }
-    }, { passive: true });
+      },
+      { passive: true }
+    );
 
-    this.container.addEventListener('touchmove', (e) => {
-      if (!this.active) return;
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.lookTouchId) {
-          const dx = t.clientX - this.lastTouchLookX;
-          const dy = t.clientY - this.lastTouchLookY;
-          this.lastTouchLookX = t.clientX;
-          this.lastTouchLookY = t.clientY;
-          this.lookDeltaX += dx * 0.0062;
-          this.lookDeltaY += dy * 0.0052;
+    this.container.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.active) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.lookTouchId) {
+            const dx = t.clientX - this.lastTouchLookX;
+            const dy = t.clientY - this.lastTouchLookY;
+            this.lastTouchLookX = t.clientX;
+            this.lastTouchLookY = t.clientY;
+            this.lookDeltaX += dx * 0.0062;
+            this.lookDeltaY += dy * 0.0052;
+          }
         }
-      }
-    }, { passive: true });
+      },
+      { passive: true }
+    );
 
     const endLook = (e) => {
       for (const t of e.changedTouches) {
-        if (t.identifier === this.lookTouchId) {
-          this.lookTouchId = null;
-        }
+        if (t.identifier === this.lookTouchId) this.lookTouchId = null;
       }
     };
     this.container.addEventListener('touchend', endLook);
     this.container.addEventListener('touchcancel', endLook);
 
-    // 3. Tactile Circular Action Buttons
     const bindTap = (el, fn) => {
       if (!el) return;
       el.addEventListener('pointerdown', (e) => {
@@ -294,8 +313,15 @@ export class InputController {
     bindTap(this.elTouchCam, () => this.cb.onToggleCamera?.());
     bindTap(this.elTouchTorch, () => this.cb.onToggleLight?.());
     bindTap(this.elTouchJeep, () => this.cb.onEnterExitJeep?.());
+    bindTap(this.elTouchFire, () => this.cb.onFire?.());
+    bindTap(this.elTouchReload, () => this.cb.onReload?.());
 
-    // Jump / Handbrake (hold-capable)
+    // Weapon Quick-Slot Buttons (work on both mobile & desktop!)
+    [1, 2, 3].forEach((slot) => {
+      const btn = document.getElementById(`slot-${slot}`);
+      bindTap(btn, () => this.cb.onSelectSlot?.(slot));
+    });
+
     this.elTouchJump.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -312,7 +338,6 @@ export class InputController {
     this.elTouchJump.addEventListener('pointercancel', releaseJump);
     this.elTouchJump.addEventListener('pointerleave', releaseJump);
 
-    // Horn (hold-capable)
     this.elTouchHorn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -336,9 +361,7 @@ export class InputController {
   }
 
   _resetJoystickVisual() {
-    if (this.elJoyKnob) {
-      this.elJoyKnob.style.transform = 'translate(0px, 0px)';
-    }
+    if (this.elJoyKnob) this.elJoyKnob.style.transform = 'translate(0px, 0px)';
   }
 
   consumeInput() {
@@ -350,7 +373,6 @@ export class InputController {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
 
-    // Blend virtual joystick analog input
     if (Math.abs(this.joyY) > 0.08) moveForward = this.joyY;
     if (Math.abs(this.joyX) > 0.08) moveRight = this.joyX;
 
@@ -364,11 +386,9 @@ export class InputController {
       lookDeltaY: this.lookDeltaY,
     };
 
-    // Reset one-shot triggers & look deltas
     this.jumpQueued = false;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
-
     return input;
   }
 }

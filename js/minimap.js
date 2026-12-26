@@ -1,6 +1,7 @@
-// Circular Tactical Radar Minimap rendered onto HTML5 Canvas
-// Displays winding red-earth patrol road, Kavantissa Wewa water, Beat Office outpost,
-// parked 4x4 Patrol Jeep, rotating player directional arrow, and pulsing golden Mission Waypoint.
+// Circular Tactical Radar Minimap (Stage 2)
+// Displays red-earth road, jungle footpath, realistic blue Wewa, Beat Office,
+// pulsing red Logging Zone + 3 fleeing Logger markers, Elephant/Deer markers,
+// flashing Blue/Red Police Checkpost, parked 4x4 Jeep, rotating player arrow & active Waypoint.
 
 export class TacticalMinimap {
   constructor(world) {
@@ -9,16 +10,14 @@ export class TacticalMinimap {
     this.ctx = this.canvas.getContext('2d');
     this.elDist = document.getElementById('minimap-dist');
 
-    // Radar radius in world meters visible from center to rim
-    this.radarRange = 118;
+    this.radarRange = 122;
     this.pulseTime = 0;
     this.accum = 0;
   }
 
-  update(dt, { focusPos, headingRad, jeepPos, inJeep, waypointPos }) {
+  update(dt, { focusPos, headingRad, jeepPos, inJeep, waypointPos, waypointColor = 'gold', wildlife, loggers, step }) {
     this.pulseTime += dt;
     this.accum += dt;
-    // Smooth ~30 FPS minimap redraw saves mobile CPU/battery
     if (this.accum < 0.033) return;
     this.accum = 0;
 
@@ -30,7 +29,6 @@ export class TacticalMinimap {
     const r = w * 0.48;
     const scale = r / this.radarRange;
 
-    // World (x, z) -> Radar canvas (px, py) [North = -Z = Up, East = +X = Right]
     const toMap = (wx, wz) => ({
       x: cx + (wx - focusPos.x) * scale,
       y: cy + (wz - focusPos.z) * scale,
@@ -39,19 +37,18 @@ export class TacticalMinimap {
     ctx.clearRect(0, 0, w, h);
 
     ctx.save();
-    // Circular radar mask
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.clip();
 
-    // Translucent dark-emerald tactical background
+    // Dark emerald radar backdrop
     const bgGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
     bgGrad.addColorStop(0, 'rgba(18, 52, 33, 0.88)');
-    bgGrad.addColorStop(1, 'rgba(7, 22, 14, 0.94)');
+    bgGrad.addColorStop(1, 'rgba(7, 22, 14, 0.95)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle concentric range rings & crosshairs
+    // Range rings & crosshairs
     ctx.strokeStyle = 'rgba(120, 214, 152, 0.14)';
     ctx.lineWidth = 1;
     for (const frac of [0.33, 0.66]) {
@@ -66,8 +63,8 @@ export class TacticalMinimap {
     ctx.lineTo(cx, cy + r);
     ctx.stroke();
 
-    // 1. Kavantissa Wewa (Blue Reservoir Polygon)
-    if (this.world.wewaContour && this.world.wewaContour.length > 0) {
+    // 1. Kavantissa Wewa Polygon
+    if (this.world.wewaContour?.length) {
       ctx.beginPath();
       this.world.wewaContour.forEach((pt, idx) => {
         const m = toMap(pt.x, pt.z);
@@ -75,15 +72,15 @@ export class TacticalMinimap {
         else ctx.lineTo(m.x, m.y);
       });
       ctx.closePath();
-      ctx.fillStyle = 'rgba(42, 148, 186, 0.62)';
+      ctx.fillStyle = 'rgba(38, 148, 186, 0.65)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(145, 222, 245, 0.55)';
+      ctx.strokeStyle = 'rgba(148, 226, 248, 0.55)';
       ctx.lineWidth = 1.4;
       ctx.stroke();
     }
 
-    // 2. Winding Red-Earth Patrol Road
-    if (this.world.trackSamples && this.world.trackSamples.length > 1) {
+    // 2. Red-Earth Patrol Road
+    if (this.world.trackSamples?.length > 1) {
       ctx.beginPath();
       this.world.trackSamples.forEach((pt, idx) => {
         const m = toMap(pt.x, pt.z);
@@ -91,14 +88,14 @@ export class TacticalMinimap {
         else ctx.lineTo(m.x, m.y);
       });
       ctx.closePath();
-      ctx.strokeStyle = 'rgba(216, 126, 74, 0.85)';
-      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = 'rgba(216, 126, 74, 0.86)';
+      ctx.lineWidth = 4.0;
       ctx.lineJoin = 'round';
       ctx.stroke();
     }
 
-    // 3. Narrow Jungle Footpath to Wewa Overlook (dashed light-amber trail)
-    if (this.world.footpathSamples && this.world.footpathSamples.length > 1) {
+    // 3. Deep Jungle Footpath
+    if (this.world.footpathSamples?.length > 1) {
       ctx.save();
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
@@ -107,28 +104,80 @@ export class TacticalMinimap {
         if (idx === 0) ctx.moveTo(m.x, m.y);
         else ctx.lineTo(m.x, m.y);
       });
-      ctx.strokeStyle = 'rgba(242, 206, 126, 0.78)';
+      ctx.strokeStyle = 'rgba(242, 206, 126, 0.82)';
       ctx.lineWidth = 2.2;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 4. Forest Beat Office Outpost Marker
+    // 4. Pulsing Red Illegal Logging Zone (Steps 3 & 4)
+    if (step === 3 || step === 4) {
+      const lc = toMap(this.world.missionPoints.loggingCamp.x, this.world.missionPoints.loggingCamp.z);
+      const pulse = 0.5 + 0.5 * Math.sin(this.pulseTime * 4.5);
+      ctx.beginPath();
+      ctx.arc(lc.x, lc.y, 12 + pulse * 6, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(240, 68, 56, ${(0.18 + pulse * 0.14).toFixed(2)})`;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 92, 82, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // 5. Beat Office & Flashing Blue/Red Police Checkpost Icons
     const bo = toMap(this.world.missionPoints.beatOffice.x, this.world.missionPoints.beatOffice.z);
     ctx.fillStyle = '#e8c474';
-    ctx.fillRect(bo.x - 4.5, bo.y - 4.5, 9, 9);
-    ctx.strokeStyle = '#112618';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(bo.x - 4.5, bo.y - 4.5, 9, 9);
+    ctx.fillRect(bo.x - 4, bo.y - 4, 8, 8);
 
-    // 5. Parked 4x4 Patrol Jeep Icon (when on foot)
+    const pc = toMap(this.world.missionPoints.policeCheckpost.x, this.world.missionPoints.policeCheckpost.z);
+    const blueFlash = Math.sin(this.pulseTime * 8.0) > 0;
+    ctx.beginPath();
+    ctx.arc(pc.x, pc.y, 5.2, 0, Math.PI * 2);
+    ctx.fillStyle = blueFlash ? '#2b95ff' : '#ff3b30';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // 6. Wildlife Indicators (Elephant orange dot, Snared Deer cyan dot)
+    if (wildlife?.elephant?.group?.visible && wildlife.elephant.state !== 'deterred') {
+      const ep = toMap(wildlife.elephant.group.position.x, wildlife.elephant.group.position.z);
+      ctx.beginPath();
+      ctx.arc(ep.x, ep.y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#f59e38';
+      ctx.fill();
+    }
+    if (wildlife?.deer?.state === 'snared') {
+      const dp = toMap(wildlife.deer.group.position.x, wildlife.deer.group.position.z);
+      ctx.beginPath();
+      ctx.arc(dp.x, dp.y, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#62e2ff';
+      ctx.fill();
+    }
+
+    // 7. 3 Illegal Loggers (pulsing red when fleeing, amber when surrendered!)
+    if (loggers?.loggers) {
+      for (const lg of loggers.loggers) {
+        if (lg.state !== 'fleeing' && lg.state !== 'surrendered' && lg.state !== 'working') continue;
+        if (lg.state === 'working' && step < 3) continue;
+        const lp = toMap(lg.root.position.x, lg.root.position.z);
+        ctx.beginPath();
+        ctx.arc(lp.x, lp.y, 4.3, 0, Math.PI * 2);
+        ctx.fillStyle = lg.state === 'surrendered' ? '#ffc940' : '#ff3830';
+        ctx.fill();
+        ctx.strokeStyle = '#180505';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
+
+    // 8. Parked 4x4 Jeep Marker (when on foot)
     if (jeepPos && !inJeep) {
       const jp = toMap(jeepPos.x, jeepPos.z);
       ctx.save();
       ctx.translate(jp.x, jp.y);
       ctx.fillStyle = '#5ee8a2';
       ctx.strokeStyle = '#092014';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(-5, -3.5, 10, 7, 2);
       else ctx.rect(-5, -3.5, 10, 7);
@@ -137,7 +186,7 @@ export class TacticalMinimap {
       ctx.restore();
     }
 
-    // 6. Active Pulsing Golden Mission Waypoint (clamped to rim if out of range!)
+    // 9. Active Pulsing Waypoint (Gold / Red / Flashing Police Blue-Red, clamped to radar rim!)
     if (waypointPos) {
       const dx = waypointPos.x - focusPos.x;
       const dz = waypointPos.z - focusPos.z;
@@ -155,30 +204,39 @@ export class TacticalMinimap {
       }
 
       const pulse = 0.5 + 0.5 * Math.sin(this.pulseTime * 5.2);
-      ctx.beginPath();
-      ctx.arc(wx, wy, 5 + pulse * 5.5, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(245, 200, 82, ${(0.85 - pulse * 0.55).toFixed(2)})`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      const pinColor =
+        waypointColor === 'red'
+          ? '#ff453a'
+          : waypointColor === 'police'
+          ? blueFlash
+            ? '#2b95ff'
+            : '#ff3b30'
+          : '#f5c44e';
 
       ctx.beginPath();
-      ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#f5c44e';
+      ctx.arc(wx, wy, 5 + pulse * 5.5, 0, Math.PI * 2);
+      ctx.strokeStyle = pinColor;
+      ctx.globalAlpha = 0.85 - pulse * 0.5;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      ctx.beginPath();
+      ctx.arc(wx, wy, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = pinColor;
       ctx.fill();
-      ctx.strokeStyle = '#1b1404';
+      ctx.strokeStyle = '#121212';
       ctx.lineWidth = 1.4;
       ctx.stroke();
     } else if (this.elDist) {
-      this.elDist.textContent = 'FREE';
+      this.elDist.textContent = 'OK';
     }
 
-    // 7. Player Viewing Cone + Rotating Directional Arrow at Center
-    // headingRad: 0 = North (-Z = up on canvas), +PI/2 = East (+X = right on canvas)
+    // 10. Rotating Player Chevron & Viewing Cone
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(headingRad);
 
-    // Soft FOV vision cone
     const coneGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 32);
     coneGrad.addColorStop(0, 'rgba(130, 245, 174, 0.34)');
     coneGrad.addColorStop(1, 'rgba(130, 245, 174, 0.0)');
@@ -189,7 +247,6 @@ export class TacticalMinimap {
     ctx.closePath();
     ctx.fill();
 
-    // Crisp directional chevron arrow
     ctx.beginPath();
     ctx.moveTo(0, -8.5);
     ctx.lineTo(6.2, 6.5);

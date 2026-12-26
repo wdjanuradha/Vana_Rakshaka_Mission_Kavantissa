@@ -1,22 +1,28 @@
-// Stage 1 Guided Patrol Flow & 3D World GPS Waypoint Beacon
-// Guides the player cleanly from Forest Beat Office -> 4x4 Jeep -> Deep Jungle Trailhead ->
-// On-Foot Wewa Viewpoint Overlook -> Elephant Footprints Inspection -> Stage 1 Complete!
+// Stage 2 Guided 5-Step Mission Director & Color-Coded 3D World GPS Waypoint Beacon
+// Step 1: Collect Pistol & Ali-Wedi Gun at Beat Office Armory Rack
+// Step 2: Board 4x4 Jeep & Drive past Kavantissa Wewa to Deep Jungle Trailhead
+// Step 3: Dismount & Hike into Deep Jungle (Deter Elephant w/ Ali-Wedi, Rescue Snared Deer)
+// Step 4: Chase, Disable (2 pistol hits) & Arrest all 3 Illegal Loggers
+// Step 5: Load Cuffed Suspects into Jeep & Hand Over at Police Checkpost -> Stage 2 Complete!
 
 import * as THREE from 'three';
 
 export class MissionDirector {
-  constructor(scene, world, voiceSystem, callbacks = {}) {
+  constructor(scene, world, voice, hud, audio) {
     this.scene = scene;
     this.world = world;
-    this.voice = voiceSystem;
-    this.cb = callbacks;
+    this.voice = voice;
+    this.hud = hud;
+    this.audio = audio;
 
-    this.lang = 'en';
-    this.step = 0; // 1..4 active, 5 = complete (free patrol)
-    this.nearInspectTarget = false;
+    this.lang = 'si';
+    this.step = 0; // 1..5 active, 6 = Stage 2 complete
+    this.weaponsCollected = false;
+    this.suspectsLoaded = false;
     this.elapsed = 0;
 
     this.elStepTag = document.getElementById('objective-step-tag');
+    this.elObjDot = document.getElementById('obj-dot');
     this.elObjText = document.getElementById('objective-text');
     this.elObjDist = document.getElementById('objective-distance');
     this.elCompleteModal = document.getElementById('mission-complete-modal');
@@ -27,9 +33,8 @@ export class MissionDirector {
   _build3DWaypointBeacon() {
     this.beaconGroup = new THREE.Group();
 
-    // Translucent pulsing golden vertical light pillar with smooth vertical fade shader
-    const pillarGeo = new THREE.CylinderGeometry(0.55, 0.95, 36, 18, 1, true);
-    pillarGeo.translate(0, 18, 0);
+    const pillarGeo = new THREE.CylinderGeometry(0.55, 0.98, 42, 18, 1, true);
+    pillarGeo.translate(0, 21, 0);
     this.pillarUniforms = {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(0xf5c857) },
@@ -53,43 +58,37 @@ export class MissionDirector {
         varying vec2 vUv;
         void main() {
           float fadeTop = pow(1.0 - vUv.y, 1.75);
-          float pulse = 0.65 + 0.35 * sin(uTime * 3.4 - vUv.y * 8.0);
-          float alpha = fadeTop * 0.34 * pulse;
-          gl_FragColor = vec4(uColor, alpha);
+          float pulse = 0.65 + 0.35 * sin(uTime * 3.6 - vUv.y * 8.0);
+          gl_FragColor = vec4(uColor, fadeTop * 0.35 * pulse);
         }
       `,
     });
-    const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-    this.beaconGroup.add(pillar);
+    this.beaconGroup.add(new THREE.Mesh(pillarGeo, pillarMat));
 
-    // Floating rotating golden GPS ring
-    const ringGeo = new THREE.TorusGeometry(1.45, 0.085, 10, 28);
+    const ringGeo = new THREE.TorusGeometry(1.5, 0.09, 10, 28);
     ringGeo.rotateX(Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
+    this.ringMat = new THREE.MeshBasicMaterial({
       color: 0xffe07d,
       transparent: true,
       opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.floatingRing = new THREE.Mesh(ringGeo, ringMat);
+    this.floatingRing = new THREE.Mesh(ringGeo, this.ringMat);
     this.floatingRing.position.y = 2.6;
     this.beaconGroup.add(this.floatingRing);
 
-    // Ground target halo disc
-    const haloGeo = new THREE.RingGeometry(1.1, 1.85, 28);
+    const haloGeo = new THREE.RingGeometry(1.15, 1.9, 28);
     haloGeo.rotateX(-Math.PI / 2);
-    this.groundHalo = new THREE.Mesh(
-      haloGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xf5c857,
-        transparent: true,
-        opacity: 0.65,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
+    this.haloMat = new THREE.MeshBasicMaterial({
+      color: 0xf5c857,
+      transparent: true,
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.groundHalo = new THREE.Mesh(haloGeo, this.haloMat);
     this.groundHalo.position.y = 0.14;
     this.beaconGroup.add(this.groundHalo);
 
@@ -99,203 +98,199 @@ export class MissionDirector {
 
   setLanguage(lang) {
     this.lang = lang;
-    this._refreshObjectiveUI();
+    this._refreshObjectiveUI(0);
   }
 
-  startStage1() {
+  startStage2() {
     this.step = 1;
-    this.nearInspectTarget = false;
+    this.weaponsCollected = false;
+    this.suspectsLoaded = false;
+    this.world.setArmoryCollected(false);
     this.elCompleteModal.classList.add('hidden');
-    this._refreshObjectiveUI();
-
-    // Step 1 Opening Radio Briefing from DWC HQ Control
-    this.voice.transmit(
-      {
-        id: 'step1',
-        speaker: 'hq',
-        en: 'Alpha-One, this is DWC HQ Control. Welcome to Kavantissa Sanctuary. Board your 4x4 Wildlife Patrol Jeep parked outside the Beat Office to begin sector recon.',
-        si: 'ඇල්ෆා-වන්, මේ වනජීවී මූලස්ථාන පාලන මැදිරිය. කාවන්තිස්ස අභයභූමියට සාදරයෙන් පිළිගනිමු. බීට් කාර්යාලය ඉදිරිපිට ඇති 4x4 මුර ජීප් රථයට නැග මුර සංචාරය අරඹන්න.',
-        durationMs: 6200,
-      },
-      { interrupt: true }
-    );
+    this._refreshObjectiveUI(0);
+    this.voice.say('step1_start', { interrupt: true });
   }
 
-  getActiveWaypoint(jeepPos) {
-    if (this.step === 1) return jeepPos;
-    if (this.step === 2) return this.world.missionPoints.trailhead;
-    if (this.step === 3) return this.world.missionPoints.overlook;
-    if (this.step === 4) return this.world.missionPoints.footprints;
-    return null;
-  }
-
-  onBoardJeep() {
+  onWeaponsCollected() {
+    if (this.weaponsCollected) return;
+    this.weaponsCollected = true;
+    this.world.setArmoryCollected(true);
+    this.audio.playRewardChime();
+    this.hud.addScore(100, this.lang === 'si' ? 'ආයුධ ලබාගත්තා!' : 'Weapons Equipped!');
     if (this.step === 1) {
       this.step = 2;
-      this._refreshObjectiveUI();
-      this.voice.transmit(
-        {
-          id: 'step2',
-          speaker: 'officer',
-          en: 'Copy HQ, inside the 4x4 Patrol Jeep now. Heading east along the red-earth trail toward the Deep Jungle Trailhead.',
-          si: 'පැහැදිලියි මූලස්ථානය, මම දැන් 4x4 ජීප් රථයේ සිටිමි. රතු පස් මාවත ඔස්සේ ඝන වන පිවිසුම වෙත ගමන් අරඹනවා.',
-          durationMs: 5400,
-        },
-        { interrupt: true }
-      );
+      this._refreshObjectiveUI(0);
+      this.voice.say('step2_weapons', { interrupt: true });
     }
   }
 
-  onDismountJeep() {
-    if (this.step === 3 && this.cb.onToast) {
-      this.cb.onToast(
-        this.lang === 'si'
-          ? '🥾 ඝන වන මාවත දිගේ වැව් නිරීක්ෂණ ස්ථානය වෙත පයින් යන්න'
-          : '🥾 Follow the narrow jungle footpath to the Wewa Overlook'
-      );
+  onBoardJeep(loggers, jeep) {
+    if (this.step === 5 && loggers.areAllArrested() && !this.suspectsLoaded) {
+      this.suspectsLoaded = true;
+      loggers.boardSuspectsIntoJeep(jeep);
+      this.audio.playRewardChime();
+      this.voice.say('step5_police_drive', { interrupt: true });
+      this._refreshObjectiveUI(3);
     }
   }
 
-  canInspectTarget() {
-    return this.step === 4 && this.nearInspectTarget;
+  canCollectArmory(playerPos, inJeep) {
+    if (inJeep || this.weaponsCollected) return false;
+    const a = this.world.missionPoints.armoryRack;
+    return Math.hypot(playerPos.x - a.x, playerPos.z - a.z) <= 3.6;
   }
 
-  triggerInspectAction() {
-    if (!this.canInspectTarget()) return false;
-    this.step = 5;
-    this.nearInspectTarget = false;
-    this.beaconGroup.visible = false;
-    this._refreshObjectiveUI();
+  canHandOverAtPolice(focusPos) {
+    if (this.step !== 5 || !this.suspectsLoaded) return false;
+    const pc = this.world.missionPoints.policeCheckpost;
+    return Math.hypot(focusPos.x - pc.x, focusPos.z - pc.z) <= 13.5;
+  }
 
-    // Officer reports fresh elephant tracks -> HQ confirms Stage 1 Complete!
-    this.voice.transmit(
-      {
-        id: 'step4_officer',
-        speaker: 'officer',
-        en: 'HQ Control, I am at the Wewa Overlook. Confirmed fresh elephant tracks heading into the marshland — looks like a herd with a young calf passed recently.',
-        si: 'මූලස්ථානය, මම වැව් නිරීක්ෂණ ස්ථානයේ සිටිමි. අලුත් වන අලි පා සටහන් හමු වුණා — අලි පැටවෙකු සමඟ රංචුවක් මෑතකදී මෙතැනින් ගමන් කර තිබෙනවා.',
-        durationMs: 6200,
-      },
-      { interrupt: true }
-    );
+  completePoliceHandover(loggers, wildlife) {
+    if (this.step !== 5 || !this.suspectsLoaded) return false;
+    this.step = 6;
+    loggers.handOverToPolice();
+    this.audio.playRewardChime();
+    this.hud.addScore(500, this.lang === 'si' ? 'පොලිසියට භාරදීමේ ප්‍රසාද ලකුණු!' : 'Police Handover Bonus!');
+    this.voice.say('step5_handover_done', { interrupt: true });
+    this._refreshObjectiveUI(3);
 
-    this.voice.transmit({
-      id: 'step4_hq',
-      speaker: 'hq',
-      en: 'Excellent recon, Alpha-One! Coordinates logged. Stage 1 patrol check complete — stand by for Rescue Operations.',
-      si: 'විශිෂ්ටයි ඇල්ෆා-වන්! දත්ත සටහන් කරගත්තා. පළමු අදියරේ මුර සංචාරය සාර්ථකව අවසන් — ගලවා ගැනීමේ මෙහෙයුම් සඳහා සූදානම් වන්න.',
-      durationMs: 5500,
-    });
+    // Populate Stage 2 Report Card
+    const elLog = document.getElementById('rep-loggers');
+    const elEle = document.getElementById('rep-elephant');
+    const elDeer = document.getElementById('rep-deer');
+    const elScore = document.getElementById('rep-score');
+    if (elLog) elLog.textContent = `${loggers.getArrestedCount()} / 3`;
+    if (elEle) elEle.textContent = wildlife.elephant.state === 'deterred' ? '✓ (+150)' : '—';
+    if (elDeer) elDeer.textContent = wildlife.deer.state === 'rescued' ? '✓ (+200)' : '—';
+    if (elScore) elScore.textContent = String(this.hud.score);
 
     setTimeout(() => {
-      if (this.step === 5) {
-        this.elCompleteModal.classList.remove('hidden');
-      }
-    }, 1100);
+      if (this.step === 6) this.elCompleteModal.classList.remove('hidden');
+    }, 1600);
     return true;
   }
 
-  _refreshObjectiveUI() {
-    const texts = {
-      1: {
-        tag: 'STEP 1/4',
-        en: 'Walk to the 4x4 Patrol Jeep & press E to board',
-        si: '4x4 මුර ජීප් රථය අසලට ගොස් නගින්න (E)',
-      },
-      2: {
-        tag: 'STEP 2/4',
-        en: 'Drive along the red-earth trail to Deep Jungle Trailhead',
-        si: 'රතු පස් මාවත ඔස්සේ ඝන වන පිවිසුම වෙත රිය පදවන්න',
-      },
-      3: {
-        tag: 'STEP 3/4',
-        en: 'Park & dismount (E) — hike on foot to Wewa Viewpoint Overlook',
-        si: 'ජීප් රථයෙන් බැස (E) පයින් වැව් නිරීක්ෂණ ස්ථානය වෙත යන්න',
-      },
-      4: {
-        tag: 'STEP 4/4',
-        en: 'Inspect the fresh Elephant Footprints at the Wewa shore (E)',
-        si: 'වැව් ඉවුරේ ඇති අලුත් අලි පා සටහන් පරීක්ෂා කරන්න (E)',
-      },
-      5: {
-        tag: 'FREE PATROL',
-        en: 'Stage 1 Complete · Explore Kavantissa Sanctuary freely',
-        si: 'පළමු අදියර අවසන් · කාවන්තිස්ස අභයභූමිය නිදහසේ ගවේෂණය කරන්න',
-      },
-    };
-
-    const info = texts[this.step] || texts[5];
-    if (this.elStepTag) this.elStepTag.textContent = info.tag;
-    if (this.elObjText) this.elObjText.textContent = this.lang === 'si' ? info.si : info.en;
+  getWaypointInfo(jeepPos, playerPos, inJeep, loggers) {
+    if (this.step === 1) {
+      return { pos: this.world.missionPoints.armoryRack, color: 'gold' };
+    }
+    if (this.step === 2) {
+      return { pos: inJeep ? this.world.missionPoints.trailhead : jeepPos, color: 'gold' };
+    }
+    if (this.step === 3) {
+      return { pos: this.world.missionPoints.loggingCamp, color: 'red' };
+    }
+    if (this.step === 4) {
+      const targetLogger = loggers.getNearestActiveLogger(playerPos);
+      if (targetLogger) return { pos: targetLogger.root.position, color: 'red' };
+      return { pos: this.world.missionPoints.loggingCamp, color: 'red' };
+    }
+    if (this.step === 5) {
+      if (!this.suspectsLoaded) return { pos: jeepPos, color: 'gold' };
+      return { pos: this.world.missionPoints.policeCheckpost, color: 'police' };
+    }
+    return { pos: null, color: 'gold' };
   }
 
-  update(dt, { focusPos, playerPos, jeepPos, inJeep }) {
+  _refreshObjectiveUI(arrestedCount = 0) {
+    const si = this.lang === 'si';
+    this.elObjDot?.classList.remove('danger', 'police');
+
+    let tag = '';
+    let text = '';
+
+    if (this.step === 1) {
+      tag = si ? 'පියවර 1/5' : 'STEP 1/5';
+      text = si
+        ? 'බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)'
+        : 'Collect Service Pistol & Ali-Wedi Gun at Beat Office Armory (E)';
+    } else if (this.step === 2) {
+      tag = si ? 'පියවර 2/5' : 'STEP 2/5';
+      text = si
+        ? '4x4 ජීප් එකට නැගලා වැව් පාරෙන් ඝන කැලෑ පිවිසුමට යන්න'
+        : 'Board 4x4 Jeep & drive past the Wewa to Deep Jungle Trailhead';
+    } else if (this.step === 3) {
+      tag = si ? 'පියවර 3/5' : 'STEP 3/5';
+      text = si
+        ? 'පයින් ඝන කැලෑවට යන්න — අලියා පන්නලා මුවා බේරගෙන ගස් කපන සද්දේ පස්සේ යන්න'
+        : 'Hike into Deep Jungle — deter Elephant (Ali-Wedi), rescue Deer & track chainsaw';
+      this.elObjDot?.classList.add('danger');
+    } else if (this.step === 4) {
+      tag = si ? `පියවර 4/5 (${arrestedCount}/3)` : `STEP 4/5 (${arrestedCount}/3)`;
+      text = si
+        ? `හොර දැව ජාවාරම්කරුවන් 3 දෙනාට පිස්ටලයෙන් වෙඩි තියලා අත්අඩංගුවට ගන්න (${arrestedCount}/3)`
+        : `Stop fleeing loggers with Pistol (2 hits) & arrest all 3 (${arrestedCount}/3)`;
+      this.elObjDot?.classList.add('danger');
+    } else if (this.step === 5) {
+      tag = si ? 'පියවර 5/5' : 'STEP 5/5';
+      if (!this.suspectsLoaded) {
+        text = si
+          ? 'නවත්තපු 4x4 ජීප් එක ළඟට ගිහින් සැකකරුවන් නංවාගන්න (E)'
+          : 'Return to your 4x4 Jeep to load the 3 arrested suspects (E)';
+      } else {
+        text = si
+          ? 'ජීප් එක පොලිස් මුරපොළට අරන් ගිහින් සැකකරුවන් භාර දෙන්න (E)'
+          : 'Drive the 4x4 Jeep to Police Checkpost & hand over suspects (E)';
+        this.elObjDot?.classList.add('police');
+      }
+    } else {
+      tag = si ? 'සම්පූර්ණයි' : 'COMPLETE';
+      text = si
+        ? '2 වන අදියර සම්පූර්ණයි! නිදහසේ අභයභූමිය ගවේෂණය කරන්න'
+        : 'Stage 2 Complete! Continue free patrol across Kavantissa Sanctuary';
+    }
+
+    if (this.elStepTag) this.elStepTag.textContent = tag;
+    if (this.elObjText) this.elObjText.textContent = text;
+  }
+
+  update(dt, { focusPos, playerPos, jeepPos, inJeep, loggers }) {
     this.elapsed += dt;
     this.pillarUniforms.uTime.value = this.elapsed;
 
-    // Step progression triggers
+    // Step progression checks
     if (this.step === 2) {
-      const d = Math.hypot(
-        focusPos.x - this.world.missionPoints.trailhead.x,
-        focusPos.z - this.world.missionPoints.trailhead.z
-      );
-      if (d <= 15) {
+      const th = this.world.missionPoints.trailhead;
+      if (Math.hypot(focusPos.x - th.x, focusPos.z - th.z) <= 16.5) {
         this.step = 3;
-        this._refreshObjectiveUI();
-        this.voice.transmit(
-          {
-            id: 'step3',
-            speaker: 'hq',
-            en: 'You have reached the Deep Jungle Barrier. The trail ahead is too thick for the 4x4. Park and dismount with E, then hike on foot to the Wewa Viewpoint Overlook.',
-            si: 'ඔබ ඝන වන පිවිසුම වෙත පැමිණ ඇත. ඉදිරි මාවත ජීප් රථයට පටු වැඩියි. ජීප් රථය නවතා E ඔබා බැස පයින් වැව් නිරීක්ෂණ ස්ථානය වෙත යන්න.',
-            durationMs: 6500,
-          },
-          { interrupt: true }
-        );
+        this._refreshObjectiveUI(0);
+        this.voice.say('step3_trailhead', { interrupt: true });
       }
     } else if (this.step === 3) {
-      const d = Math.hypot(
-        playerPos.x - this.world.missionPoints.overlook.x,
-        playerPos.z - this.world.missionPoints.overlook.z
-      );
-      if (!inJeep && d <= 9.5) {
+      if (loggers.spotted) {
         this.step = 4;
-        this._refreshObjectiveUI();
-        this.voice.transmit(
-          {
-            id: 'step4_arrive',
-            speaker: 'officer',
-            en: 'Wait — look down by the shoreline mud! Fresh elephant footprints right near the Wewa Overlook. Let me inspect them closely.',
-            si: 'මඳක් බලන්න — වැව් ඉවුරේ මඩේ අලුත් වන අලි පා සටහන් තියෙනවා! ළඟට ගොස් පරීක්ෂා කර බලමු.',
-            durationMs: 5200,
-          },
-          { interrupt: true }
-        );
+        this._refreshObjectiveUI(loggers.getArrestedCount());
       }
     } else if (this.step === 4) {
-      const d = Math.hypot(
-        playerPos.x - this.world.missionPoints.footprints.x,
-        playerPos.z - this.world.missionPoints.footprints.z
-      );
-      this.nearInspectTarget = !inJeep && d <= 5.2;
-    } else {
-      this.nearInspectTarget = false;
+      this._refreshObjectiveUI(loggers.getArrestedCount());
+      if (loggers.areAllArrested()) {
+        this.step = 5;
+        this._refreshObjectiveUI(3);
+      }
     }
 
-    // Update 3D World GPS Waypoint Beacon position & animations
-    const wp = this.getActiveWaypoint(jeepPos);
-    if (wp) {
+    // Update Color-Coded 3D World GPS Waypoint Beacon
+    const wpInfo = this.getWaypointInfo(jeepPos, playerPos, inJeep, loggers);
+    if (wpInfo.pos) {
       this.beaconGroup.visible = true;
-      const wy = this.world.getHeightAt(wp.x, wp.z);
-      this.beaconGroup.position.set(wp.x, wy, wp.z);
+      const wy = this.world.getHeightAt(wpInfo.pos.x, wpInfo.pos.z);
+      this.beaconGroup.position.set(wpInfo.pos.x, wy, wpInfo.pos.z);
 
-      this.floatingRing.position.y = 2.4 + Math.sin(this.elapsed * 2.8) * 0.42;
-      this.floatingRing.rotation.z = this.elapsed * 1.1;
+      let hex = 0xf5c857;
+      if (wpInfo.color === 'red') hex = 0xff453a;
+      else if (wpInfo.color === 'police') hex = Math.sin(this.elapsed * 8.5) > 0 ? 0x2b95ff : 0xff3830;
 
+      this.pillarUniforms.uColor.value.setHex(hex);
+      this.ringMat.color.setHex(hex);
+      this.haloMat.color.setHex(hex);
+
+      this.floatingRing.position.y = 2.5 + Math.sin(this.elapsed * 2.9) * 0.42;
+      this.floatingRing.rotation.z = this.elapsed * 1.15;
       const s = 0.88 + 0.24 * Math.sin(this.elapsed * 3.8);
       this.groundHalo.scale.set(s, s, 1);
 
-      const distMeters = Math.round(Math.hypot(wp.x - focusPos.x, wp.z - focusPos.z));
+      const distMeters = Math.round(Math.hypot(wpInfo.pos.x - focusPos.x, wpInfo.pos.z - focusPos.z));
       if (this.elObjDist) {
         this.elObjDist.textContent = `${distMeters}m`;
         this.elObjDist.classList.remove('hidden');
@@ -304,5 +299,7 @@ export class MissionDirector {
       this.beaconGroup.visible = false;
       if (this.elObjDist) this.elObjDist.classList.add('hidden');
     }
+
+    return wpInfo;
   }
 }
