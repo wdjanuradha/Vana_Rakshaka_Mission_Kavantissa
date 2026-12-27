@@ -26,11 +26,36 @@ export class MissionDirector {
 
     this.elStepTag = document.getElementById('objective-step-tag');
     this.elObjDot = document.getElementById('obj-dot');
+    this.elObjShort = document.getElementById('objective-short');
     this.elObjText = document.getElementById('objective-text');
     this.elObjDist = document.getElementById('objective-distance');
+    this.elMissionPill = document.getElementById('mission-pill');
+    this.elMissionExpanded = document.getElementById('mission-expanded');
     this.elCompleteModal = document.getElementById('mission-complete-modal');
+    this.expandTimer = null;
+
+    // Tap 1-line mission pill to expand full mission brief for 4s then auto-collapse!
+    this.elMissionPill?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleExpandedBrief();
+    });
 
     this._build3DWaypointBeacon();
+  }
+
+  toggleExpandedBrief() {
+    if (!this.elMissionExpanded) return;
+    const isHidden = this.elMissionExpanded.classList.contains('hidden');
+    if (isHidden) {
+      this.elMissionExpanded.classList.remove('hidden');
+      clearTimeout(this.expandTimer);
+      this.expandTimer = setTimeout(() => {
+        this.elMissionExpanded?.classList.add('hidden');
+      }, 4000);
+    } else {
+      clearTimeout(this.expandTimer);
+      this.elMissionExpanded.classList.add('hidden');
+    }
   }
 
   _build3DWaypointBeacon() {
@@ -225,26 +250,31 @@ export class MissionDirector {
     this.elObjDot?.classList.remove('danger', 'police');
 
     let tag = '';
+    let shortText = '';
     let text = '';
 
     if (this.step === 1) {
       tag = si ? 'පියවර 1/6' : 'STEP 1/6';
+      shortText = si ? 'ආයුධ ගන්න' : 'Get Weapons';
       text = si
         ? 'බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)'
         : 'Collect Service Pistol & Ali-Wedi Gun at Beat Office Armory (E)';
     } else if (this.step === 2) {
       tag = si ? 'පියවර 2/6' : 'STEP 2/6';
+      shortText = si ? 'කැලෑවට යන්න' : 'Drive to Jungle';
       text = si
         ? '4x4 ජීප් එකට නැගලා වැව් පාරෙන් ඝන කැලෑ පිවිසුමට යන්න'
         : 'Board 4x4 Jeep & drive past the Wewa to Deep Jungle Trailhead';
     } else if (this.step === 3) {
       tag = si ? 'පියවර 3/6' : 'STEP 3/6';
+      shortText = si ? 'පයින් ඇතුළට' : 'Jungle Recon';
       text = si
         ? 'පයින් ඝන කැලෑවට යන්න — අලියා පන්නලා මුවා බේරගෙන ගස් කපන සද්දේ පස්සේ යන්න'
         : 'Hike into Deep Jungle — deter Elephant (Ali-Wedi), rescue Deer & track chainsaw';
       this.elObjDot?.classList.add('danger');
     } else if (this.step === 4) {
       tag = si ? `පියවර 4/6 (${arrestedCount}/3)` : `STEP 4/6 (${arrestedCount}/3)`;
+      shortText = si ? `ජාවාරම්කරුවන් (${arrestedCount}/3)` : `Loggers (${arrestedCount}/3)`;
       text = si
         ? `ජාවාරම්කරුවන් 3 දෙනාට පිස්ටලයෙන් වෙඩි තියලා අත්අඩංගුවට ගන්න (${arrestedCount}/3)`
         : `Stop fleeing loggers with Pistol (2 hits) & arrest all 3 (${arrestedCount}/3)`;
@@ -252,10 +282,12 @@ export class MissionDirector {
     } else if (this.step === 5) {
       tag = si ? 'පියවර 5/6' : 'STEP 5/6';
       if (!this.suspectsLoaded) {
+        shortText = si ? 'ජීප් එකට නංවන්න' : 'Load Jeep';
         text = si
           ? '4x4 ජීප් එක ළඟට ගිහින් සැකකරුවන් නංවාගන්න (E)'
           : 'Return to 4x4 Jeep to load arrested suspects (E)';
       } else {
+        shortText = si ? 'පොලිසියට යන්න' : 'Police Checkpost';
         text = si
           ? 'ජීප් එක පොලිස් මුරපොළට අරන් ගිහින් සැකකරුවන් භාර දෙන්න (E)'
           : 'Drive Jeep to Police Checkpost & hand over suspects (E)';
@@ -264,23 +296,27 @@ export class MissionDirector {
     } else if (this.step === 6) {
       tag = si ? 'අවසන් මෙහෙයුම 6/6' : 'FINALE 6/6';
       if (fenceActive) {
+        shortText = si ? 'විදුලි වැට ඕෆ්' : 'Cut Fence';
         text = si
           ? 'පුරාණ නටබුන් ළඟ හොර විදුලි වැටේ ස්විචය විසන්ධි කරන්න (E)'
           : 'Rush to Ancient Ruins & shut off the Illegal Electric Fence switch (E)';
         this.elObjDot?.classList.add('danger');
       } else {
+        shortText = si ? 'කාවන්තිස්ස බේරන්න' : 'Save Kavantissa';
         text = si
           ? 'තුවාල වූ කාවන්තිස්ස දළ ඇතා ළඟට ගොස් ප්‍රතිකාර කර බේරාගන්න (E)'
           : 'Approach injured Tusker Kavantissa & administer field treatment (E)';
       }
     } else {
       tag = si ? '🏆 ජයග්‍රහණය' : '🏆 VICTORY';
+      shortText = si ? 'නිදහස් මුර සංචාරය' : 'Free Patrol';
       text = si
         ? 'කාවන්තිස්ස උපහාර මෙහෙයුම සම්පූර්ණයි! නිදහසේ ගවේෂණය කරන්න'
         : 'Legacy of Kavantissa Complete! Explore the sanctuary freely';
     }
 
     if (this.elStepTag) this.elStepTag.textContent = tag;
+    if (this.elObjShort) this.elObjShort.textContent = shortText;
     if (this.elObjText) this.elObjText.textContent = text;
   }
 

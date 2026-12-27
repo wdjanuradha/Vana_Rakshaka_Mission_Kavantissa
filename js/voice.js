@@ -122,7 +122,6 @@ export class RadioVoiceSystem {
     this.elCard = document.getElementById('radio-card');
     this.elIcon = document.getElementById('radio-speaker-icon');
     this.elName = document.getElementById('radio-speaker-name');
-    this.elChTag = document.getElementById('radio-ch-tag');
     this.elWave = document.getElementById('radio-waveform');
     this.elMain = document.getElementById('radio-text-main');
     this.elSub = document.getElementById('radio-text-sub');
@@ -203,22 +202,16 @@ export class RadioVoiceSystem {
     if (sp === 'hq') {
       this.elIcon.textContent = '📻';
       this.elName.textContent = this.lang === 'si' ? 'කන්ට්‍රෝල් (HQ)' : 'HQ Control';
-      this.elChTag.textContent = 'CH-04';
-      this.elChTag.classList.remove('hidden');
     } else if (sp === 'officer') {
       this.elIcon.textContent = '🪖';
       this.elName.textContent = this.lang === 'si' ? 'වනජීවී නිලධාරී' : 'Wildlife Officer';
-      this.elChTag.textContent = 'CH-04';
-      this.elChTag.classList.remove('hidden');
     } else if (sp === 'logger') {
       this.elIcon.textContent = '🪓';
       this.elName.textContent = this.lang === 'si' ? 'ජාවාරම්කරු' : 'Illegal Logger';
-      this.elChTag.classList.add('hidden');
       this.elCard.classList.add('speaker-logger');
     } else {
       this.elIcon.textContent = '🚔';
       this.elName.textContent = this.lang === 'si' ? 'පොලිස් නිලධාරී' : 'Police Officer';
-      this.elChTag.classList.add('hidden');
       this.elCard.classList.add('speaker-police');
     }
 

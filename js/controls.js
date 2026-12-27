@@ -54,11 +54,13 @@ export class InputController {
 
     this.elTouchJump = document.getElementById('touch-jump');
     this.elTouchTorch = document.getElementById('touch-torch');
+    this.elTouchHeadlights = document.getElementById('touch-headlights');
     this.elTouchCam = document.getElementById('touch-cam');
-    this.elTouchJeep = document.getElementById('touch-jeep');
+    this.elTouchExitJeep = document.getElementById('touch-exit-jeep');
     this.elTouchHorn = document.getElementById('touch-horn');
     this.elTouchFire = document.getElementById('touch-fire');
     this.elTouchReload = document.getElementById('touch-reload');
+    this.elTouchWeaponToggle = document.getElementById('touch-weapon-toggle');
   }
 
   setActive(active) {
@@ -231,6 +233,7 @@ export class InputController {
         if (this.joyTouchId !== null) return;
         const t = e.changedTouches[0];
         this.joyTouchId = t.identifier;
+        this.elJoyZone.classList.add('active');
         const rect = this.elJoyZone.getBoundingClientRect();
         this.joyOriginX = rect.left + rect.width / 2;
         this.joyOriginY = rect.top + rect.height / 2;
@@ -257,6 +260,7 @@ export class InputController {
           this.joyTouchId = null;
           this.joyX = 0;
           this.joyY = 0;
+          this.elJoyZone.classList.remove('active');
           this._resetJoystickVisual();
         }
       }
@@ -317,14 +321,19 @@ export class InputController {
 
     bindTap(this.elTouchCam, () => this.cb.onToggleCamera?.());
     bindTap(this.elTouchTorch, () => this.cb.onToggleLight?.());
-    bindTap(this.elTouchJeep, () => this.cb.onEnterExitJeep?.());
+    bindTap(this.elTouchHeadlights, () => this.cb.onToggleLight?.());
+    bindTap(this.elTouchExitJeep, () => this.cb.onEnterExitJeep?.());
     bindTap(this.elTouchFire, () => this.cb.onFire?.());
     bindTap(this.elTouchReload, () => this.cb.onReload?.());
+    bindTap(this.elTouchWeaponToggle, () => this.cb.onToggleWeaponFan?.());
 
-    // Weapon Quick-Slot Buttons (work on both mobile & desktop!)
+    // Collapsible Weapon Fan Slot Buttons
     [1, 2, 3].forEach((slot) => {
       const btn = document.getElementById(`slot-${slot}`);
-      bindTap(btn, () => this.cb.onSelectSlot?.(slot));
+      bindTap(btn, () => {
+        this.cb.onSelectSlot?.(slot);
+        this.cb.onCloseWeaponFan?.();
+      });
     });
 
     this.elTouchJump.addEventListener('pointerdown', (e) => {

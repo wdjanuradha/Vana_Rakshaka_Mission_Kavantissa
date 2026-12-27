@@ -248,7 +248,7 @@ export function generateCertificateCanvas({
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 38px "Noto Sans Sinhala", sans-serif';
-  ctx.fillText(rankObj.si, W / 2, 1006);
+  ctx.fillText(rankObj.badgeSi || rankObj.si, W / 2, 1006);
 
   // 6. 2x2 Stats Grid Cards
   const stats = [

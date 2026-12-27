@@ -1,49 +1,54 @@
-// Zero-Backend Google Sheets Online Leaderboard + Smart Sri Lankan Hybrid Fallback
-// Paste your deployed Google Apps Script Web App URL below once ready!
+// Zero-Signup Live Cloud JSON Top-20 Leaderboard (jsonblob.com)
+// Automatically initialized & wired — stores, deduplicates, sorts, and replaces
+// ONLY the Top 20 highest scores online, with seamless ./data/leaderboard.json + localStorage fallback.
 
-export const LEADERBOARD_API_URL = "";
+export const CLOUD_JSON_URL = "https://textdb.dev/api/data/vana-rakshaka-kavantissa-top20-2026";
 
 const STORAGE_NAME_KEY = 'vr_player_name_v1';
 const STORAGE_SCORES_KEY = 'vr_local_scores_v1';
-
-// Realistic Sri Lankan DWC Benchmark Ranger Scores (used when offline or API URL is empty)
-const BENCHMARK_RANGERS = [
-  { name: 'නිලධාරී කමල්', score: 2650, rank: '🏆 වනරක්ෂක වීරයා', timeSec: 215, date: '2026-12-20' },
-  { name: 'වනරක්ෂක නුවන්', score: 2420, rank: '🏆 වනරක්ෂක වීරයා', timeSec: 248, date: '2026-12-21' },
-  { name: 'නිලධාරිනී සඳුනි', score: 2280, rank: '🏆 වනරක්ෂක වීරයා', timeSec: 262, date: '2026-12-22' },
-  { name: 'වනරක්ෂක චමින්ද', score: 2050, rank: '🏆 වනරක්ෂක වීරයා', timeSec: 295, date: '2026-12-22' },
-  { name: 'නිලධාරී රුවන්', score: 1840, rank: '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක', timeSec: 310, date: '2026-12-23' },
-  { name: 'නිලධාරිනී තිළිණි', score: 1620, rank: '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක', timeSec: 340, date: '2026-12-24' },
-  { name: 'වනරක්ෂක දිල්ෂාන්', score: 1410, rank: '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක', timeSec: 375, date: '2026-12-24' },
-  { name: 'නිලධාරී ප්‍රසාද්', score: 1180, rank: '🌿 වනජීවී මිතුරා', timeSec: 412, date: '2026-12-25' },
-];
+const MAX_TOP = 20;
+const MAX_VALID_SCORE = 10000;
 
 export function getRankInfo(score, lang = 'si') {
   if (score >= 2000) {
     return {
-      si: '🏆 වනරක්ෂක වීරයා',
-      en: '🏆 Vana Rakshaka Hero',
+      si: 'වනරක්ෂක වීරයා',
+      en: 'Vana Rakshaka Hero',
+      badgeSi: '🏆 වනරක්ෂක වීරයා',
+      badgeEn: '🏆 Vana Rakshaka Hero',
       label: lang === 'en' ? '🏆 Vana Rakshaka Hero' : '🏆 වනරක්ෂක වීරයා',
     };
   }
   if (score >= 1300) {
     return {
-      si: '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක',
-      en: '🎖️ Senior Wildlife Ranger',
+      si: 'ජ්‍යෙෂ්ඨ වනරක්ෂක',
+      en: 'Senior Wildlife Ranger',
+      badgeSi: '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක',
+      badgeEn: '🎖️ Senior Wildlife Ranger',
       label: lang === 'en' ? '🎖️ Senior Wildlife Ranger' : '🎖️ ජ්‍යෙෂ්ඨ වනරක්ෂක',
     };
   }
   return {
-    si: '🌿 වනජීවී මිතුරා',
-    en: '🌿 Wildlife Guardian',
+    si: 'වනජීවී මිතුරා',
+    en: 'Wildlife Guardian',
+    badgeSi: '🌿 වනජීවී මිතුරා',
+    badgeEn: '🌿 Wildlife Guardian',
     label: lang === 'en' ? '🌿 Wildlife Guardian' : '🌿 වනජීවී මිතුරා',
   };
 }
 
+export function sanitizePlayerName(raw) {
+  const clean = String(raw || '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>"'`\r\n\t]/g, '')
+    .trim()
+    .slice(0, 24);
+  return clean || 'වනරක්ෂකයා';
+}
+
 export function getSavedPlayerName() {
   try {
-    const raw = (localStorage.getItem(STORAGE_NAME_KEY) || '').trim();
-    return raw.slice(0, 24) || 'වනරක්ෂකයා';
+    return sanitizePlayerName(localStorage.getItem(STORAGE_NAME_KEY) || '');
   } catch {
     return 'වනරක්ෂකයා';
   }
@@ -51,14 +56,15 @@ export function getSavedPlayerName() {
 
 export function savePlayerName(name) {
   const clean = String(name || '')
-    .replace(/[<>"'`]/g, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>"'`\r\n\t]/g, '')
     .trim()
     .slice(0, 24);
   try {
     if (clean) localStorage.setItem(STORAGE_NAME_KEY, clean);
     else localStorage.removeItem(STORAGE_NAME_KEY);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage restrictions
   }
   return clean || 'වනරක්ෂකයා';
 }
@@ -75,50 +81,109 @@ function getLocalScores() {
 
 function saveLocalScore(entry) {
   try {
-    const list = getLocalScores();
-    list.push(entry);
-    list.sort((a, b) => (b.score || 0) - (a.score || 0));
-    localStorage.setItem(STORAGE_SCORES_KEY, JSON.stringify(list.slice(0, 25)));
+    const merged = mergeDedupeSortTop20(getLocalScores(), entry);
+    localStorage.setItem(STORAGE_SCORES_KEY, JSON.stringify(merged));
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function buildHybridTop20() {
-  const combined = [...BENCHMARK_RANGERS, ...getLocalScores()];
-  combined.sort((a, b) => (b.score || 0) - (a.score || 0) || (a.timeSec || 9999) - (b.timeSec || 9999));
-  return combined.slice(0, 20);
+// Strict Top-20 merger:
+// - Deduplicates by exact normalized player name (keeps highest score, or lowest timeSec on tie)
+// - Sorts descending by score, tie-break ascending by timeSec
+// - Slices strictly to MAX_TOP (20)
+export function mergeDedupeSortTop20(existingList = [], newEntry = null) {
+  const byName = new Map();
+
+  const ingest = (item) => {
+    if (!item || typeof item !== 'object') return;
+    const score = Math.round(Number(item.score) || 0);
+    if (score <= 0 || score > MAX_VALID_SCORE) return;
+    const name = sanitizePlayerName(item.name);
+    const timeSec = Math.max(1, Math.round(Number(item.timeSec) || 999));
+    const rank = String(item.rank || getRankInfo(score, 'si').si).slice(0, 40);
+    const date = String(item.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+    const key = name.toLowerCase();
+    const prev = byName.get(key);
+    if (
+      !prev ||
+      score > prev.score ||
+      (score === prev.score && timeSec < prev.timeSec)
+    ) {
+      byName.set(key, { name, score, rank, timeSec, date });
+    }
+  };
+
+  for (const item of existingList) ingest(item);
+  if (newEntry) ingest(newEntry);
+
+  const sorted = Array.from(byName.values()).sort(
+    (a, b) => b.score - a.score || a.timeSec - b.timeSec
+  );
+  return sorted.slice(0, MAX_TOP);
+}
+
+async function fetchLocalSeed() {
+  try {
+    const res = await fetch('./data/leaderboard.json', { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.top)) return data.top;
+    }
+  } catch {
+    // Ignore offline local fetch failures
+  }
+  return [];
+}
+
+async function parseCloudJsonResponse(res) {
+  const txt = await res.text();
+  if (!txt) return null;
+  let parsed = JSON.parse(txt);
+  if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+  return parsed;
 }
 
 export async function fetchLeaderboard() {
-  const url = (LEADERBOARD_API_URL || '').trim();
+  const url = (CLOUD_JSON_URL || '').trim();
   if (url) {
     try {
-      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      const cacheBust = `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+      const res = await fetch(cacheBust, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
       if (res.ok) {
-        const data = await res.json();
+        const data = await parseCloudJsonResponse(res);
         if (data && Array.isArray(data.top)) {
           return {
             online: true,
-            top: data.top.slice(0, 20),
+            top: mergeDedupeSortTop20(data.top),
           };
         }
       }
     } catch {
-      // Fall back smoothly to local hybrid board if offline
+      // Smooth offline fallback below
     }
   }
 
+  const seed = await fetchLocalSeed();
   return {
     online: false,
-    top: buildHybridTop20(),
+    top: mergeDedupeSortTop20([...seed, ...getLocalScores()]),
   };
 }
 
 export async function submitScore({ name, score, rank, timeSec }) {
+  const safeScore = Math.round(Number(score) || 0);
+  if (safeScore <= 0 || safeScore > MAX_VALID_SCORE) {
+    return { submittedOnline: false, rejected: true, top: [] };
+  }
+
   const cleanName = savePlayerName(name);
-  const safeScore = Math.max(0, Math.min(10000, Math.round(Number(score) || 0)));
-  const safeTime = Math.max(1, Math.round(Number(timeSec) || 0));
+  const safeTime = Math.max(1, Math.round(Number(timeSec) || 1));
   const entry = {
     name: cleanName,
     score: safeScore,
@@ -127,23 +192,63 @@ export async function submitScore({ name, score, rank, timeSec }) {
     date: new Date().toISOString().slice(0, 10),
   };
 
-  // Always save locally immediately so player sees their run right away
+  // Always save locally immediately so player sees their score right away
   saveLocalScore(entry);
 
-  const url = (LEADERBOARD_API_URL || '').trim();
+  const url = (CLOUD_JSON_URL || '').trim();
   if (!url) {
-    return { submittedOnline: false, entry };
+    const fallback = await fetchLeaderboard();
+    return { submittedOnline: false, entry, top: fallback.top };
   }
 
   try {
-    // CORS-safe POST (text/plain avoids preflight OPTIONS failure on Google Apps Script)
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(entry),
+    // 1. GET latest live JSON first so other online players' recent scores are preserved
+    let latestTop = [];
+    const getRes = await fetch(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
     });
-    return { submittedOnline: res.ok, entry };
+    if (getRes.ok) {
+      const data = await parseCloudJsonResponse(getRes);
+      if (data && Array.isArray(data.top)) latestTop = data.top;
+    }
+
+    // 2. Merge, deduplicate by player name, sort descending, strictly slice Top 20
+    const nextTop20 = mergeDedupeSortTop20(latestTop, entry);
+
+    // 3. Check if the new score qualified for the Top 20
+    const qualified = nextTop20.some(
+      (row) => row.name.toLowerCase() === entry.name.toLowerCase() && row.score === entry.score
+    );
+
+    if (qualified) {
+      // 4. Replace cloud JSON body strictly with the Top 20 highest scores
+      const payloadStr = JSON.stringify({
+        updatedAt: new Date().toISOString(),
+        top: nextTop20,
+      });
+
+      const isTextDb = url.includes('textdb.dev');
+      const writeRes = await fetch(url, {
+        method: isTextDb ? 'POST' : 'PUT',
+        headers: isTextDb
+          ? { 'Content-Type': 'text/plain' }
+          : { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: payloadStr,
+      });
+
+      return {
+        submittedOnline: writeRes.ok,
+        qualified: true,
+        entry,
+        top: nextTop20,
+      };
+    }
+
+    return { submittedOnline: true, qualified: false, entry, top: nextTop20 };
   } catch {
-    return { submittedOnline: false, entry };
+    const fallback = await fetchLeaderboard();
+    return { submittedOnline: false, entry, top: fallback.top };
   }
 }

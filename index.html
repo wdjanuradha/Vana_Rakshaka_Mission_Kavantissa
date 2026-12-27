@@ -37,7 +37,7 @@
   </script>
 </head>
 <body>
-  <!-- Pro Cinematic Loading Screen (instant dark-emerald veil until world & PBR textures are ready) -->
+  <!-- Pro Cinematic Loading Screen -->
   <div id="loading-screen" class="loading-overlay" role="status" aria-live="polite">
     <div class="loading-inner">
       <div class="loading-emblem">🐘</div>
@@ -75,7 +75,7 @@
   <!-- Floating Score & Hit Popups -->
   <div id="score-popups" class="hud-layer" aria-hidden="true"></div>
 
-  <!-- Non-blocking Sri Lankan Wildlife Conservation Lore Toast (Top-Left below Survival HUD) -->
+  <!-- Non-blocking Sri Lankan Wildlife Conservation Lore Toast -->
   <aside id="lore-toast" class="hud-layer lore-toast hidden" aria-live="polite">
     <div class="glass-panel lore-card">
       <div class="lore-title" id="lore-toast-title">🌿 වනජීවී දැනුම</div>
@@ -83,152 +83,260 @@
     </div>
   </aside>
 
-  <!-- Top HUD Bar -->
+  <!-- Ultra-Clean Decluttered Top HUD (>80% Unobstructed Screen!) -->
   <header id="hud-top" class="hud-layer hidden">
-    <!-- Top-Left: Status + Compact Survival HUD -->
-    <div class="hud-left-cluster">
-      <div class="hud-left-top-row">
-        <div class="glass-pill badge-status">
-          <span class="status-icon" id="mode-icon">🥾</span>
-          <div class="status-text">
-            <div class="status-title" id="mode-label" data-i18n="modeFoot">පයින් ගමන · වනජීවී නිලධාරී</div>
-            <div class="status-sub" id="location-label" data-i18n="locBeatOffice">බීට්ටු කාර්යාලය</div>
-          </div>
-        </div>
-
-        <div class="glass-pill speed-pill hidden" id="speed-pill">
-          <span id="speed-value">0</span>
-          <span class="speed-unit">km/h</span>
-        </div>
-
-        <div class="glass-pill fps-pill hidden" id="fps-pill">
-          <span id="fps-value">60</span> FPS
-        </div>
+    <!-- Top-Left: Ultra-Slim Micro-Strip (max 26px) + Tappable Minimizable Radar -->
+    <div class="hud-tl-stack">
+      <div class="micro-status-bar" id="micro-status-bar">
+        <span class="ms-item ms-hp" title="Health">❤️<strong id="val-hp">100</strong></span>
+        <span class="ms-sep">·</span>
+        <span class="ms-item ms-stam" title="Stamina">⚡<strong id="val-stamina">100</strong></span>
+        <span class="ms-sep">·</span>
+        <span class="ms-item ms-ammo" id="hud-ammo-chip"><span id="hud-ammo-icon">🔦</span><strong id="hud-ammo-text">ටෝච්</strong></span>
+        <span class="ms-sep">·</span>
+        <span class="ms-item ms-score">⭐<strong id="val-score">0</strong></span>
+        <span class="ms-item ms-speed hidden" id="speed-pill">· 🚙<strong id="speed-value">0</strong><small>km/h</small></span>
+        <span class="ms-item ms-fps hidden" id="fps-pill">· <strong id="fps-value">60</strong>fps</span>
       </div>
 
-      <div class="glass-panel survival-panel" id="survival-panel">
-        <div class="surv-row">
-          <span class="surv-label" data-i18n="lblHp">❤️ සෞඛ්‍යය</span>
-          <div class="surv-bar-track"><div class="surv-bar-fill hp-fill" id="bar-hp" style="width:100%"></div></div>
-          <span class="surv-val" id="val-hp">100</span>
-        </div>
-        <div class="surv-row">
-          <span class="surv-label" data-i18n="lblStamina">⚡ ශක්තිය</span>
-          <div class="surv-bar-track"><div class="surv-bar-fill stam-fill" id="bar-stamina" style="width:100%"></div></div>
-          <span class="surv-val" id="val-stamina">100</span>
-        </div>
-        <div class="surv-meta-row">
-          <div class="surv-chip ammo-chip" id="hud-ammo-chip">
-            <span id="hud-ammo-icon">🔦</span>
-            <span id="hud-ammo-text">ටෝච්</span>
-          </div>
-          <div class="surv-chip score-chip">
-            <span>⭐</span>
-            <span data-i18n="lblScore">ලකුණු</span>
-            <strong id="val-score">0</strong>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Top-Center: Compass Strip & Active Mission Guide Banner -->
-    <div class="hud-center-cluster">
-      <div class="glass-panel compass-bar" aria-label="Compass">
-        <div class="compass-track" id="compass-track"></div>
-        <div class="compass-needle"></div>
-      </div>
-
-      <div class="glass-pill objective-banner" id="objective-banner">
-        <span class="obj-dot" id="obj-dot"></span>
-        <span class="obj-step-tag" id="objective-step-tag">පියවර 1/6</span>
-        <span id="objective-text" data-i18n="objDefault">බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)</span>
-        <span class="obj-dist-badge" id="objective-distance">--m</span>
-      </div>
-    </div>
-
-    <!-- Top-Right: Action Toggles + Circular Tactical Radar Minimap -->
-    <div class="hud-right-cluster">
-      <div class="hud-btn-strip">
-        <button id="btn-daynight" class="glass-btn" type="button" title="Toggle Day / Night (N)">
-          <span id="daynight-icon">☀️</span>
-          <span class="btn-label" id="daynight-label" data-i18n="dayLabel">දිවා</span>
-        </button>
-
-        <button id="btn-lang" class="glass-btn" type="button" title="Switch Language">
-          <span id="lang-label">EN</span>
-        </button>
-
-        <button id="btn-cam-top" class="glass-btn" type="button" title="Camera Mode (V)">
-          <span>👁️</span>
-          <span class="btn-label" id="cam-mode-label">TPV</span>
-        </button>
-
-        <button id="btn-voice-mute" class="glass-btn icon-only" type="button" title="Mute / Unmute Voice">
-          <span id="voice-mute-icon">🔊</span>
-        </button>
-
-        <button id="btn-settings" class="glass-btn icon-only" type="button" title="Settings &amp; Pause">
-          ⚙️
-        </button>
-      </div>
-
-      <div class="minimap-shell" id="minimap-shell" aria-label="Tactical Radar Minimap">
-        <canvas id="minimap-canvas" width="164" height="164"></canvas>
-        <div class="minimap-ring-overlay">
+      <!-- Tappable Minimizable Circular Radar Minimap (78x78 on mobile!) -->
+      <div class="minimap-wrap" id="minimap-wrap">
+        <button id="minimap-shell" class="minimap-shell" type="button" title="Tap to minimize radar">
+          <canvas id="minimap-canvas" width="156" height="156"></canvas>
           <span class="mm-n">උ</span>
-        </div>
-        <div class="minimap-dist-pill" id="minimap-dist">-- m</div>
+          <span class="minimap-dist-pill" id="minimap-dist">--m</span>
+        </button>
+
+        <button id="minimap-chip" class="minimap-chip hidden" type="button" title="Tap to expand radar">
+          🗺️ <strong id="minimap-chip-dist">--m</strong>
+        </button>
       </div>
+    </div>
+
+    <!-- Top-Center: Compact 1-Line Collapsible Mission Pill (Tap to expand for 4s) -->
+    <div class="hud-tc-stack">
+      <button id="mission-pill" class="mission-pill" type="button" title="Tap for full mission brief">
+        <span class="obj-dot" id="obj-dot"></span>
+        <span class="mp-heading" id="mp-heading">උ</span>
+        <span class="mp-short" id="objective-short">ආයුධ ගන්න</span>
+        <span class="mp-bullet">•</span>
+        <span class="mp-dist" id="objective-distance">--m</span>
+      </button>
+
+      <!-- Auto-collapsing 4s Full Mission Brief Popup -->
+      <div id="mission-expanded" class="mission-expanded hidden">
+        <span class="obj-step-tag" id="objective-step-tag">පියවර 1/6</span>
+        <span id="objective-text">බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)</span>
+      </div>
+    </div>
+
+    <!-- Top-Right: SINGLE Compact Collapsible Tool Drawer Toggle (38x38) -->
+    <div class="hud-tr-stack">
+      <button id="btn-tools-toggle" class="tools-toggle-btn" type="button" aria-label="Open Tools Drawer" title="Tools &amp; Settings">
+        🧰
+      </button>
     </div>
   </header>
 
-  <!-- Weapon Quick-Slot Bar -->
-  <div id="weapon-bar" class="hud-layer hidden" aria-label="Weapon Quick Slots">
-    <button id="slot-1" class="weapon-slot active" data-slot="1" type="button">
-      <span class="ws-num">1</span>
-      <span class="ws-icon">🔦</span>
-      <span class="ws-name" data-i18n="slotTorch">ටෝච්</span>
-    </button>
-    <button id="slot-2" class="weapon-slot locked" data-slot="2" type="button">
-      <span class="ws-num">2</span>
-      <span class="ws-icon">🔫</span>
-      <span class="ws-name" data-i18n="slotPistol">පිස්ටලය</span>
-      <span class="ws-lock" id="slot-2-lock">🔒</span>
-    </button>
-    <button id="slot-3" class="weapon-slot locked" data-slot="3" type="button">
-      <span class="ws-num">3</span>
-      <span class="ws-icon">💥</span>
-      <span class="ws-name" data-i18n="slotAliWedi">අලි වෙඩි</span>
-      <span class="ws-lock" id="slot-3-lock">🔒</span>
-    </button>
-  </div>
+  <!-- Tiny 1-Tap Dismissible Landscape Suggestion Chip (Portrait Mobile Only) -->
+  <button id="rotate-hint-chip" class="hud-layer rotate-chip hidden" type="button">
+    📱 තිරය හරවන්න (Landscape) ✕
+  </button>
 
-  <!-- Context Interaction Prompt -->
+  <!-- Collapsible Side Tool Drawer + Outside-Tap Backdrop -->
+  <div id="tools-backdrop" class="tools-backdrop hidden"></div>
+  <aside id="tools-drawer" class="tools-drawer hidden" aria-label="Game Tools &amp; Settings">
+    <div class="drawer-header">
+      <h2 id="drawer-title" data-i18n="drawerTitle">🧰 පාලන සහ සැකසුම්</h2>
+      <button id="btn-close-drawer" class="glass-btn icon-only" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Quick Toggle Grid -->
+      <div class="drawer-quick-grid">
+        <button id="btn-daynight" class="drawer-tile" type="button">
+          <span id="daynight-icon">☀️</span>
+          <span id="daynight-label" data-i18n="dayLabel">දිවා / රාත්‍රී</span>
+        </button>
+
+        <button id="btn-lang" class="drawer-tile" type="button">
+          <span>🌐</span>
+          <span id="lang-label">සිං / EN</span>
+        </button>
+
+        <button id="btn-voice-mute" class="drawer-tile" type="button">
+          <span id="voice-mute-icon">🔊</span>
+          <span data-i18n="lblMuteVoice">හඬ / Voice</span>
+        </button>
+
+        <button id="btn-fullscreen" class="drawer-tile" type="button">
+          <span>⛶</span>
+          <span data-i18n="lblFullscreen">Fullscreen</span>
+        </button>
+
+        <button id="btn-drawer-cam" class="drawer-tile" type="button">
+          <span>👁️</span>
+          <span id="cam-mode-label">TPV / FPV</span>
+        </button>
+
+        <button id="btn-drawer-lb" class="drawer-tile gold-tile" type="button">
+          <span>🏆</span>
+          <span data-i18n="lblTop20">Top 20</span>
+        </button>
+      </div>
+
+      <!-- Clean View (Hide HUD) Switch -->
+      <div class="drawer-setting-row highlight-row">
+        <label for="toggle-clean-view" data-i18n="setCleanView">👁️‍🗨️ ස්ක්‍රීන් පිරිසිදු කරන්න (Clean View)</label>
+        <input id="toggle-clean-view" type="checkbox" class="glass-toggle" />
+      </div>
+
+      <div class="drawer-setting-row">
+        <label for="select-quality" data-i18n="setQuality">ග්‍රැෆික් තත්ත්වය</label>
+        <select id="select-quality" class="glass-select">
+          <option value="high" data-i18n="qualHigh">ඉහළ (High)</option>
+          <option value="low" data-i18n="qualLow">වේගවත් (Low)</option>
+        </select>
+      </div>
+
+      <div class="drawer-setting-row">
+        <label for="slider-sensitivity"><span data-i18n="setSensitivity">කැමරා වේගය</span> (<span id="val-sensitivity">1.0x</span>)</label>
+        <input id="slider-sensitivity" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="glass-slider" />
+      </div>
+
+      <div class="drawer-setting-row">
+        <label for="toggle-audio" data-i18n="setAudio">සමස්ත ශබ්දය (Master)</label>
+        <input id="toggle-audio" type="checkbox" class="glass-toggle" checked />
+      </div>
+
+      <div class="drawer-setting-row">
+        <label for="select-touch" data-i18n="setTouch">ස්පර්ශ පාලන</label>
+        <select id="select-touch" class="glass-select">
+          <option value="auto" selected data-i18n="optAuto">ස්වයංක්‍රීය</option>
+          <option value="on" data-i18n="optOn">පෙන්වන්න</option>
+          <option value="off" data-i18n="optOff">වසන්න</option>
+        </select>
+      </div>
+
+      <div class="drawer-setting-row">
+        <label for="toggle-fps" data-i18n="setFps">FPS පෙන්වන්න</label>
+        <input id="toggle-fps" type="checkbox" class="glass-toggle" />
+      </div>
+
+      <button id="btn-reset-pos" class="glass-btn danger-soft drawer-full-btn" type="button" data-i18n="btnReset">
+        🏠 බීට්ටු කාර්යාලයට ආපසු යන්න
+      </button>
+    </div>
+  </aside>
+
+  <!-- Context Interaction Prompt (STRICTLY HIDDEN unless within interact range!) -->
   <div id="interact-prompt" class="hud-layer hidden">
     <button id="btn-interact-prompt" class="glass-cta interact-btn" type="button">
       <span class="interact-icon" id="interact-icon">🚙</span>
-      <span id="interact-text" data-i18n="enterJeep">ජීප් එකට නගින්න</span>
+      <span id="interact-text">නගින්න</span>
       <kbd class="key-badge">E</kbd>
     </button>
   </div>
 
-  <!-- Walkie-Talkie Radio Comms Subtitle Box -->
+  <!-- Compact 2-Line Walkie-Talkie Subtitle Pill -->
   <section id="radio-comms" class="hud-layer radio-comms hidden" aria-live="polite">
-    <div class="glass-panel radio-card" id="radio-card">
-      <div class="radio-header">
-        <div class="radio-speaker-badge">
-          <span class="radio-speaker-icon" id="radio-speaker-icon">📻</span>
-          <span class="radio-speaker-name" id="radio-speaker-name">කන්ට්‍රෝල් (HQ)</span>
-          <span class="radio-ch-tag" id="radio-ch-tag">CH-04</span>
-        </div>
+    <div class="radio-pill-card" id="radio-card">
+      <div class="radio-inline-head">
+        <span id="radio-speaker-icon">📻</span>
+        <strong id="radio-speaker-name">කන්ට්‍රෝල්</strong>
         <div class="radio-waveform" id="radio-waveform" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
         </div>
       </div>
       <p class="radio-text-main" id="radio-text-main"></p>
-      <p class="radio-text-sub" id="radio-text-sub"></p>
+      <p class="radio-text-sub hidden" id="radio-text-sub"></p>
     </div>
   </section>
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="hud-layer" aria-live="polite"></div>
+
+  <!-- Desktop Key Hints Bar (hidden on mobile) -->
+  <div id="desktop-hints" class="hud-layer hidden">
+    <div class="glass-pill hints-strip">
+      <span><kbd>WASD</kbd> <em data-i18n="hintMove">ගමන්</em></span>
+      <span><kbd>1-3</kbd> <em data-i18n="hintWeapons">ආයුධ</em></span>
+      <span><kbd>Click</kbd> <em data-i18n="hintFire">වෙඩි</em></span>
+      <span><kbd>R</kbd> <em data-i18n="hintReload">රීලෝඩ්</em></span>
+      <span><kbd>E</kbd> <em data-i18n="hintInteract">ක්‍රියා</em></span>
+      <span><kbd>V</kbd> <em data-i18n="hintCam">කැමරා</em></span>
+      <span><kbd>F</kbd> <em data-i18n="hintLight">ආලෝකය</em></span>
+    </div>
+  </div>
+
+  <!-- Strictly Context-Aware Auto-Hiding Touch Controls (42-48px, resting opacity 0.45!) -->
+  <div id="touch-controls" class="hud-layer hidden">
+    <!-- Bottom-Left: Compact Virtual Joystick -->
+    <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
+      <div class="joystick-base" id="joystick-base">
+        <div class="joystick-knob" id="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Context-Aware Thumb Cluster -->
+    <div class="touch-actions" aria-label="Context Controls">
+      <!-- Fan-out Weapon Selector Row (hidden until weapon toggle tapped, auto-closes in 3s!) -->
+      <div id="weapon-fan" class="weapon-fan hidden" aria-label="Weapon Slots">
+        <button id="slot-1" class="touch-btn mini weapon-slot active" data-slot="1" type="button" title="Torch">🔦</button>
+        <button id="slot-2" class="touch-btn mini weapon-slot locked" data-slot="2" type="button" title="Pistol">🔫<span class="mini-lock" id="slot-2-lock">🔒</span></button>
+        <button id="slot-3" class="touch-btn mini weapon-slot locked" data-slot="3" type="button" title="Ali-Wedi">🧨<span class="mini-lock" id="slot-3-lock">🔒</span></button>
+      </div>
+
+      <!-- Row 1: Secondary Context Controls -->
+      <div class="touch-row">
+        <!-- On Foot: Single-button Collapsible Weapon Toggle -->
+        <button id="touch-weapon-toggle" class="touch-btn" type="button" aria-label="Weapons">
+          <span class="t-icon" id="touch-weapon-icon">🔦</span>
+        </button>
+
+        <!-- On Foot Slot 1 ONLY: Torch Beam Toggle -->
+        <button id="touch-torch" class="touch-btn" type="button" aria-label="Torch Light">
+          <span class="t-icon">💡</span>
+        </button>
+
+        <!-- On Foot Slot 2/3 ONLY: Reload -->
+        <button id="touch-reload" class="touch-btn hidden" type="button" aria-label="Reload">
+          <span class="t-icon">🔄</span>
+        </button>
+
+        <!-- Driving Jeep ONLY: Headlights & Horn -->
+        <button id="touch-headlights" class="touch-btn hidden" type="button" aria-label="Headlights">
+          <span class="t-icon">💡</span>
+        </button>
+        <button id="touch-horn" class="touch-btn hidden" type="button" aria-label="Horn">
+          <span class="t-icon">📯</span>
+        </button>
+
+        <!-- Always compact Camera Toggle -->
+        <button id="touch-cam" class="touch-btn" type="button" aria-label="Camera">
+          <span class="t-icon">👁️</span>
+        </button>
+      </div>
+
+      <!-- Row 2: Primary Thumb Action -->
+      <div class="touch-row">
+        <!-- Driving Jeep ONLY: Exit Jeep -->
+        <button id="touch-exit-jeep" class="touch-btn accent hidden" type="button" aria-label="Exit Jeep">
+          <span class="t-icon">🚙</span>
+        </button>
+
+        <!-- On Foot Slot 2/3 ONLY: Fire Weapon -->
+        <button id="touch-fire" class="touch-btn fire-btn hidden" type="button" aria-label="Fire">
+          <span class="t-icon">🎯</span>
+        </button>
+
+        <!-- On Foot: Jump / Driving: Brake -->
+        <button id="touch-jump" class="touch-btn primary" type="button" aria-label="Jump or Brake">
+          <span class="t-icon" id="touch-jump-icon">⬆️</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Grand Mission Victory & Viral WhatsApp Status Certificate Modal -->
   <div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
@@ -238,7 +346,7 @@
       <p class="complete-rank-pill" id="complete-rank-pill">🏆 වනරක්ෂක වීරයා</p>
       <p class="complete-quote">“තවත් කාවන්තිස්ස කෙනෙක් අපට අහිමි නොවෙන්න වනජීවීන් රැකගමු.”</p>
 
-      <div class="report-grid" id="report-grid">
+      <div class="report-grid">
         <div class="report-item"><span data-i18n="repLoggers">අත්අඩංගුවට ගත් ජාවාරම්කරුවන්</span><strong id="rep-loggers">3 / 3</strong></div>
         <div class="report-item"><span data-i18n="repElephant">වන අලියා + මුවා බේරාගැනීම</span><strong id="rep-elephant">✓</strong></div>
         <div class="report-item"><span data-i18n="repKavantissa">කාවන්තිස්ස ඇතා බේරාගැනීම</span><strong id="rep-kavantissa">🐘 ✓</strong></div>
@@ -246,7 +354,6 @@
         <div class="report-item total"><span data-i18n="repTotal">මුළු ලකුණු</span><strong id="rep-score">0</strong></div>
       </div>
 
-      <!-- Viral Certificate & Share Actions -->
       <div class="cert-actions">
         <button id="btn-download-cert" class="glass-cta cert-btn" type="button">
           📥 WhatsApp Status සහතිකය බාගන්න
@@ -264,13 +371,13 @@
     </div>
   </div>
 
-  <!-- Top 20 Sri Lanka Leaderboard Modal -->
+  <!-- Live Cloud Top-20 Leaderboard Modal -->
   <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lb-title">
     <div class="glass-panel modal-card lb-card">
       <div class="modal-header">
         <div>
           <h2 id="lb-title">🏆 ලකුණු පුවරුව (Top 20)</h2>
-          <span class="lb-source-badge" id="lb-source-badge">දේශීය ලකුණු පුවරුව</span>
+          <span class="lb-source-badge" id="lb-source-badge">🌐 සජීවී Top 20</span>
         </div>
         <button id="btn-close-lb" class="glass-btn icon-only" type="button" aria-label="Close">✕</button>
       </div>
@@ -280,126 +387,7 @@
     </div>
   </div>
 
-  <!-- Toast Notification Banner -->
-  <div id="toast-container" class="hud-layer" aria-live="polite"></div>
-
-  <!-- Desktop Key Hints Bar -->
-  <div id="desktop-hints" class="hud-layer hidden">
-    <div class="glass-pill hints-strip">
-      <span><kbd>WASD</kbd> <em data-i18n="hintMove">ගමන්</em></span>
-      <span><kbd>1-3</kbd> <em data-i18n="hintWeapons">ආයුධ</em></span>
-      <span><kbd>Click</kbd> <em data-i18n="hintFire">වෙඩි</em></span>
-      <span><kbd>R</kbd> <em data-i18n="hintReload">රීලෝඩ්</em></span>
-      <span><kbd>E</kbd> <em data-i18n="hintInteract">ක්‍රියා/ජීප්</em></span>
-      <span><kbd>V</kbd> <em data-i18n="hintCam">කැමරා</em></span>
-      <span><kbd>F</kbd> <em data-i18n="hintLight">ආලෝකය</em></span>
-      <span><kbd>N</kbd> <em data-i18n="hintTime">දිවා/රාත්‍රී</em></span>
-    </div>
-  </div>
-
-  <!-- Mobile Touch Controls Overlay -->
-  <div id="touch-controls" class="hud-layer hidden">
-    <div id="joystick-zone" class="joystick-zone" aria-label="Movement Joystick">
-      <div class="joystick-base" id="joystick-base">
-        <div class="joystick-knob" id="joystick-knob"></div>
-      </div>
-    </div>
-
-    <div class="touch-actions" aria-label="Action Controls">
-      <div class="touch-row">
-        <button id="touch-cam" class="touch-btn small" type="button" aria-label="Toggle Camera">
-          <span class="t-icon">👁️</span>
-          <span class="t-text" data-i18n="btnCam">කැමරා</span>
-        </button>
-        <button id="touch-torch" class="touch-btn small" type="button" aria-label="Toggle Torch or Headlights">
-          <span class="t-icon">🔦</span>
-          <span class="t-text" data-i18n="btnLight">ආලෝකය</span>
-        </button>
-        <button id="touch-reload" class="touch-btn small hidden" type="button" aria-label="Reload Weapon">
-          <span class="t-icon">🔄</span>
-          <span class="t-text" data-i18n="btnReload">රීලෝඩ්</span>
-        </button>
-      </div>
-
-      <div class="touch-row">
-        <button id="touch-horn" class="touch-btn small hidden" type="button" aria-label="Horn">
-          <span class="t-icon">📢</span>
-          <span class="t-text" data-i18n="btnHorn">හෝන්</span>
-        </button>
-        <button id="touch-jeep" class="touch-btn accent hidden" type="button" aria-label="Interact">
-          <span class="t-icon" id="touch-jeep-icon">🚙</span>
-          <span class="t-text" id="touch-jeep-label" data-i18n="btnEnter">නගින්න</span>
-        </button>
-        <button id="touch-fire" class="touch-btn fire-btn hidden" type="button" aria-label="Fire Weapon">
-          <span class="t-icon">🎯</span>
-          <span class="t-text" data-i18n="btnFire">වෙඩි</span>
-        </button>
-      </div>
-
-      <div class="touch-row">
-        <button id="touch-jump" class="touch-btn primary" type="button" aria-label="Jump or Handbrake">
-          <span class="t-icon" id="touch-jump-icon">⬆️</span>
-          <span class="t-text" id="touch-jump-label" data-i18n="btnJump">පනින්න</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Settings & Pause Modal -->
-  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <div class="glass-panel modal-card">
-      <div class="modal-header">
-        <h2 id="settings-title" data-i18n="settingsTitle">මුර සංචාර සැකසුම්</h2>
-        <button id="btn-close-settings" class="glass-btn icon-only" type="button" aria-label="Close">✕</button>
-      </div>
-
-      <div class="settings-list">
-        <div class="setting-row">
-          <label for="select-quality" data-i18n="setQuality">ග්‍රැෆික් තත්ත්වය</label>
-          <select id="select-quality" class="glass-select">
-            <option value="high" selected data-i18n="qualHigh">ඉහළ (High)</option>
-            <option value="low" data-i18n="qualLow">අඩු / වේගවත් (Low FPS Boost)</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <label for="slider-sensitivity"><span data-i18n="setSensitivity">කැමරා සංවේදීතාව</span> (<span id="val-sensitivity">1.0x</span>)</label>
-          <input id="slider-sensitivity" type="range" min="0.5" max="2.0" step="0.1" value="1.0" class="glass-slider" />
-        </div>
-
-        <div class="setting-row">
-          <label for="toggle-audio" data-i18n="setAudio">සමස්ත ශබ්දය (Master Sound)</label>
-          <input id="toggle-audio" type="checkbox" class="glass-toggle" checked />
-        </div>
-
-        <div class="setting-row">
-          <label for="toggle-voice" data-i18n="setVoice">වෝකි-ටෝකි හඬ</label>
-          <input id="toggle-voice" type="checkbox" class="glass-toggle" checked />
-        </div>
-
-        <div class="setting-row">
-          <label for="select-touch" data-i18n="setTouch">ස්පර්ශ පාලන (Touch)</label>
-          <select id="select-touch" class="glass-select">
-            <option value="auto" selected data-i18n="optAuto">ස්වයංක්‍රීය</option>
-            <option value="on" data-i18n="optOn">සැමවිටම පෙන්වන්න</option>
-            <option value="off" data-i18n="optOff">වසා දමන්න</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <label for="toggle-fps" data-i18n="setFps">FPS අගය පෙන්වන්න</label>
-          <input id="toggle-fps" type="checkbox" class="glass-toggle" />
-        </div>
-
-        <div class="setting-row">
-          <label data-i18n="setReset">සිරවුණාද? කාර්යාලයට යන්න</label>
-          <button id="btn-reset-pos" class="glass-btn danger-soft" type="button" data-i18n="btnReset">බීට්ටු කාර්යාලයට</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Cinematic Golden-Hour Start Screen Overlay (with Player Name & Top 20 Leaderboard!) -->
+  <!-- Cinematic Start Screen Overlay -->
   <div id="start-screen" class="start-overlay">
     <div class="start-card glass-panel">
       <div class="start-top-row">
@@ -420,7 +408,6 @@
         වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් අල්ලලා පොලිසියට භාර දෙන්න, හොර විදුලි වැටෙන් කාවන්තිස්ස දළ ඇතා බේරාගන්න!
       </p>
 
-      <!-- Player Name Input -->
       <div class="name-input-wrap">
         <input
           id="player-name-input"
@@ -450,7 +437,7 @@
       </div>
 
       <p class="start-footnote" data-i18n="startFoot">
-        පරිගණක: WASD + මවුස් + 1/2/3 ආයුධ + Click වෙඩි · ජංගම: ජොයිස්ටික් + ස්පර්ශ පාලන
+        පරිගණක: WASD + මවුස් + 1/2/3 ආයුධ · ජංගම: ජොයිස්ටික් + ස්පර්ශ පාලන
       </p>
     </div>
   </div>

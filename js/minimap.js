@@ -8,11 +8,31 @@ export class TacticalMinimap {
     this.world = world;
     this.canvas = document.getElementById('minimap-canvas');
     this.ctx = this.canvas.getContext('2d');
+    this.elShell = document.getElementById('minimap-shell');
+    this.elChip = document.getElementById('minimap-chip');
     this.elDist = document.getElementById('minimap-dist');
+    this.elChipDist = document.getElementById('minimap-chip-dist');
 
+    this.minimized = false;
     this.radarRange = 122;
     this.pulseTime = 0;
     this.accum = 0;
+
+    // Tappable minimizable radar (toggles between compact circle & tiny 🗺️ 120m chip)
+    this.elShell?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setMinimized(true);
+    });
+    this.elChip?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setMinimized(false);
+    });
+  }
+
+  setMinimized(min) {
+    this.minimized = Boolean(min);
+    this.elShell?.classList.toggle('hidden', this.minimized);
+    this.elChip?.classList.toggle('hidden', !this.minimized);
   }
 
   update(dt, { focusPos, headingRad, jeepPos, inJeep, waypointPos, waypointColor = 'gold', wildlife, loggers, step }) {
@@ -20,6 +40,15 @@ export class TacticalMinimap {
     this.accum += dt;
     if (this.accum < 0.033) return;
     this.accum = 0;
+
+    // Always keep live distance text fresh even while collapsed into chip!
+    const distText = waypointPos
+      ? `${Math.round(Math.hypot(waypointPos.x - focusPos.x, waypointPos.z - focusPos.z))}m`
+      : 'OK';
+    if (this.elDist) this.elDist.textContent = distText;
+    if (this.elChipDist) this.elChipDist.textContent = distText;
+
+    if (this.minimized) return;
 
     const ctx = this.ctx;
     const w = this.canvas.width;
