@@ -1,28 +1,33 @@
-// Full 6-Step Guided Mission Director (Stages 1–3 Finale: Legacy of Kavantissa)
-// Step 1: Collect Pistol & Ali-Wedi Gun at Beat Office Armory Rack
-// Step 2: Board 4x4 Jeep & Drive past Kavantissa Wewa to Deep Jungle Trailhead
-// Step 3: Dismount & Hike into Deep Jungle (Deter Elephant w/ Ali-Wedi, Rescue Snared Deer)
-// Step 4: Chase, Disable (2 pistol hits w/ Aim-Assist) & Arrest all 3 Illegal Loggers
-// Step 5: Load Cuffed Suspects into Jeep & Hand Over at Sri Lankan Police Checkpost
-// Step 6 (Finale): Rush to Ancient Ruins, Shut Off Illegal Electric Fence & Save Kavantissa!
+// Director's Cut v2.0 — Unified 5-Mission Continuous Campaign Director
+// Supports Auto-Save + Mission Select (Missions 1..5), 3D pulsing Waypoint Beacon,
+// 1-line collapsible Mission Pill, dynamic BGM mood & weather triggers, and Cutscenes 1..6.
 
 import * as THREE from 'three';
 
+const SAVE_KEY = 'vr_campaign_save_v2';
+
 export class MissionDirector {
-  constructor(scene, world, voice, hud, audio, callbacks = {}) {
+  constructor(scene, world, voice, hud, audio, music, cutscenes, callbacks = {}) {
     this.scene = scene;
     this.world = world;
     this.voice = voice;
     this.hud = hud;
     this.audio = audio;
+    this.music = music;
+    this.cutscenes = cutscenes;
     this.cb = callbacks;
 
     this.lang = 'si';
-    this.step = 0; // 1..6 active, 7 = Grand Victory Complete
+    this.mission = 1; // 1..5 active, 6 = Victory Complete
+    this.stage = 'm1_armory';
     this.weaponsCollected = false;
     this.suspectsLoaded = false;
+    this.farmerCutsceneDone = false;
+    this.kavantissaFoundTriggered = false;
     this.missionStartMs = 0;
     this.elapsed = 0;
+
+    this.unlockedMission = this._loadUnlockedMission();
 
     this.elStepTag = document.getElementById('objective-step-tag');
     this.elObjDot = document.getElementById('obj-dot');
@@ -34,13 +39,38 @@ export class MissionDirector {
     this.elCompleteModal = document.getElementById('mission-complete-modal');
     this.expandTimer = null;
 
-    // Tap 1-line mission pill to expand full mission brief for 4s then auto-collapse!
     this.elMissionPill?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.toggleExpandedBrief();
     });
 
     this._build3DWaypointBeacon();
+  }
+
+  _loadUnlockedMission() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+      return Math.max(1, Math.min(5, Number(saved.unlockedMission) || 1));
+    } catch {
+      return 1;
+    }
+  }
+
+  _saveProgress(missionNum) {
+    this.unlockedMission = Math.max(this.unlockedMission, Math.min(5, missionNum));
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          unlockedMission: this.unlockedMission,
+          lastMission: Math.min(5, missionNum),
+          updatedAt: Date.now(),
+        })
+      );
+    } catch {
+      // Ignore storage restrictions
+    }
+    this.cb.onMissionProgressChanged?.(this.mission, this.unlockedMission);
   }
 
   toggleExpandedBrief() {
@@ -51,7 +81,7 @@ export class MissionDirector {
       clearTimeout(this.expandTimer);
       this.expandTimer = setTimeout(() => {
         this.elMissionExpanded?.classList.add('hidden');
-      }, 4000);
+      }, 4500);
     } else {
       clearTimeout(this.expandTimer);
       this.elMissionExpanded.classList.add('hidden');
@@ -126,23 +156,133 @@ export class MissionDirector {
 
   setLanguage(lang) {
     this.lang = lang;
-    this._refreshObjectiveUI(0, true);
-  }
-
-  startCampaign() {
-    this.step = 1;
-    this.weaponsCollected = false;
-    this.suspectsLoaded = false;
-    this.missionStartMs = performance.now();
-    this.world.setArmoryCollected(false);
-    this.elCompleteModal.classList.add('hidden');
-    this._refreshObjectiveUI(0, true);
-    this.voice.say('step1_start', { interrupt: true });
+    this._refreshObjectiveUI();
   }
 
   getElapsedSeconds() {
     if (!this.missionStartMs) return 1;
     return Math.max(1, Math.round((performance.now() - this.missionStartMs) / 1000));
+  }
+
+  // Launch fresh campaign from Mission 1 with Cutscene 1 Briefing!
+  startCampaign() {
+    this.mission = 1;
+    this.stage = 'm1_armory';
+    this.weaponsCollected = false;
+    this.suspectsLoaded = false;
+    this.farmerCutsceneDone = false;
+    this.kavantissaFoundTriggered = false;
+    this.missionStartMs = performance.now();
+
+    this.world.setStormMode(false);
+    this.world.setSunriseMode(false);
+    this.world.setDayNight(false);
+    this.world.setArmoryCollected(false);
+    this.music?.setMood('EXPLORE');
+    this.elCompleteModal?.classList.add('hidden');
+    this._saveProgress(1);
+    this._refreshObjectiveUI();
+
+    // Cutscene 1: Beat Office Morning Briefing with Senior Wildlife Officer!
+    this.cutscenes?.play('briefing');
+  }
+
+  // Jump directly into any Mission 1..5 from the Mission Select Drawer!
+  jumpToMission(missionNum, { player, jeep, weapons, wildlife, loggers, poachers, kavantissa, exitJeepFn }) {
+    const m = Math.max(1, Math.min(5, Number(missionNum) || 1));
+    this.cutscenes?.skip();
+    this.voice.clearQueue();
+    if (exitJeepFn) exitJeepFn(true);
+
+    this.missionStartMs = this.missionStartMs || performance.now();
+    this.elCompleteModal?.classList.add('hidden');
+    this.mission = m;
+    this.weaponsCollected = m >= 2;
+    this.suspectsLoaded = false;
+    this.farmerCutsceneDone = m >= 3;
+    this.kavantissaFoundTriggered = false;
+
+    this.world.setArmoryCollected(this.weaponsCollected);
+    if (this.weaponsCollected) weapons.unlockArmoryWeapons();
+    else weapons.reset();
+
+    wildlife.reset();
+    loggers.reset();
+    poachers.reset();
+    kavantissa.reset();
+
+    const placePair = (px, pz, jx, jz, yaw = 0) => {
+      player.position.set(px, this.world.getHeightAt(px, pz), pz);
+      player.yaw = yaw;
+      jeep.position.set(jx, this.world.getHeightAt(jx, jz), jz);
+      jeep.yaw = yaw;
+      jeep.speed = 0;
+    };
+
+    if (m === 1) {
+      this.world.setStormMode(false);
+      this.world.setSunriseMode(false);
+      this.world.setDayNight(false);
+      this.music?.setMood('EXPLORE');
+      player.resetToBeatOffice();
+      jeep.resetToBeatOffice();
+      this.stage = 'm1_armory';
+      this._refreshObjectiveUI();
+      this.cutscenes?.play('briefing');
+    } else if (m === 2) {
+      this.world.setStormMode(false);
+      this.world.setSunriseMode(false);
+      this.world.setDayNight(false);
+      this.music?.setMood('EXPLORE');
+      wildlife.elephant.state = 'deterred';
+      wildlife.elephant.group.visible = false;
+      placePair(96, -42, 99, -38, Math.PI * 0.9);
+      this.stage = 'm2_farmer';
+      this._refreshObjectiveUI();
+    } else if (m === 3) {
+      this.world.setStormMode(false);
+      this.world.setSunriseMode(false);
+      this.world.setDayNight(false);
+      this.music?.setMood('ACTION');
+      wildlife.elephant.state = 'deterred';
+      wildlife.elephant.group.visible = false;
+      wildlife.deer.state = 'rescued';
+      wildlife.deer.group.visible = false;
+      placePair(68, -90, 74, -84, -Math.PI * 0.72);
+      this.stage = 'm3_loggers';
+      this._refreshObjectiveUI();
+      this.voice.say('m3_loggers_hq', { interrupt: true });
+    } else if (m === 4) {
+      this.world.setSunriseMode(false);
+      this.world.setStormMode(true);
+      this.music?.setMood('ACTION');
+      poachers.setActive(true);
+      placePair(-10, -76, -6, -74, -Math.PI * 0.65);
+      jeep.setHeadlights(true);
+      player.setTorch(true);
+      this.stage = 'm4_raid';
+      this._refreshObjectiveUI();
+      this.audio.playDistantGunshot();
+      this.voice.say('m4_poachers_hq', { interrupt: true });
+    } else if (m === 5) {
+      this.world.setSunriseMode(false);
+      this.world.setStormMode(true);
+      this.music?.setMood('EMOTIONAL');
+      poachers.setActive(true);
+      poachers.rifleConfiscated = true;
+      for (const p of poachers.poachers) {
+        p.state = 'arrested';
+        p.root.visible = false;
+      }
+      kavantissa.setBloodTrailVisible(true);
+      placePair(-26, -88, -30, -86, Math.PI * 0.35);
+      player.setTorch(true);
+      this.stage = 'm5_track';
+      this._refreshObjectiveUI();
+      this.voice.say('m5_kavantissa_hq', { interrupt: true });
+    }
+
+    this._saveProgress(m);
   }
 
   onWeaponsCollected() {
@@ -151,101 +291,140 @@ export class MissionDirector {
     this.world.setArmoryCollected(true);
     this.audio.playRewardChime();
     this.hud.addScore(100, this.lang === 'si' ? 'ආයුධ ලබාගත්තා!' : 'Weapons Equipped!');
-    if (this.step === 1) {
-      this.step = 2;
-      this._refreshObjectiveUI(0, true);
-      this.voice.say('step2_weapons', { interrupt: true });
+    if (this.stage === 'm1_armory') {
+      this.stage = 'm1_elephant';
+      this._refreshObjectiveUI();
+      this.voice.say('m1_weapons', { interrupt: true });
     }
   }
 
   onBoardJeep(loggers, jeep) {
-    if (this.step === 5 && loggers.areAllArrested() && !this.suspectsLoaded) {
+    if (this.stage === 'm3_load_jeep' && loggers.areAllArrested() && !this.suspectsLoaded) {
       this.suspectsLoaded = true;
       loggers.boardSuspectsIntoJeep(jeep);
+      this.stage = 'm3_police';
       this.audio.playRewardChime();
-      this.voice.say('step5_police_drive', { interrupt: true });
-      this._refreshObjectiveUI(3, true);
+      this._refreshObjectiveUI();
     }
   }
 
   canCollectArmory(playerPos, inJeep) {
     if (inJeep || this.weaponsCollected) return false;
     const a = this.world.missionPoints.armoryRack;
-    return Math.hypot(playerPos.x - a.x, playerPos.z - a.z) <= 3.6;
+    return Math.hypot(playerPos.x - a.x, playerPos.z - a.z) <= 3.8;
   }
 
-  canHandOverAtPolice(focusPos) {
-    if (this.step !== 5 || !this.suspectsLoaded) return false;
-    const pc = this.world.missionPoints.policeCheckpost;
-    return Math.hypot(focusPos.x - pc.x, focusPos.z - pc.z) <= 13.5;
+  canTalkToFarmer(focusPos) {
+    if (this.stage !== 'm2_farmer' || this.farmerCutsceneDone) return false;
+    const h = this.world.missionPoints.villageWatchhut;
+    return Math.hypot(focusPos.x - h.x, focusPos.z - h.z) <= 10.5;
   }
 
-  completePoliceHandover(loggers) {
-    if (this.step !== 5 || !this.suspectsLoaded) return false;
-    this.step = 6; // Launch Mission 3 Finale: Save Kavantissa!
-    loggers.handOverToPolice();
+  triggerFarmerTipoff() {
+    if (this.farmerCutsceneDone) return false;
+    this.farmerCutsceneDone = true;
     this.audio.playRewardChime();
-    this.hud.addScore(400, this.lang === 'si' ? 'පොලිසියට භාරදීමේ ලකුණු!' : 'Police Handover!');
-    this.voice.say('step5_handover_done', { interrupt: true });
-    this.voice.say('step6_kavantissa_alert', { interrupt: false });
-    this._refreshObjectiveUI(3, true);
+    this.hud.addScore(100, this.lang === 'si' ? 'ගැමි ඔත්තුව ලැබුණා!' : 'Village Tip-off Received!');
+    this.cutscenes?.play('farmer', () => {
+      this.stage = 'm2_deer';
+      this._refreshObjectiveUI();
+    });
     return true;
   }
 
-  onKavantissaRescued(loggers, wildlife) {
-    if (this.step === 7) return;
-    this.step = 7;
-    this._refreshObjectiveUI(3, false);
-    this.voice.say('step6_kavantissa_saved', { interrupt: true });
+  canHandOverAtPolice(focusPos) {
+    if (this.stage !== 'm3_police' || !this.suspectsLoaded) return false;
+    const pc = this.world.missionPoints.policeCheckpost;
+    return Math.hypot(focusPos.x - pc.x, focusPos.z - pc.z) <= 14.5;
+  }
 
-    const timeSec = this.getElapsedSeconds();
-    const rescuedCount =
-      1 + // Kavantissa saved
-      (wildlife.deer.state === 'rescued' ? 1 : 0) +
-      (wildlife.elephant.state === 'deterred' ? 1 : 0);
+  completePoliceHandover(loggers, poachers, jeep, player) {
+    if (this.stage !== 'm3_police' || !this.suspectsLoaded) return false;
+    loggers.handOverToPolice();
+    this.audio.playRewardChime();
+    this.hud.addScore(400, this.lang === 'si' ? 'පොලිසියට භාරදීමේ ලකුණු!' : 'Police Handover!');
 
-    if (this.cb.onMissionVictory) {
-      setTimeout(() => {
+    // Cutscene 3: Police Checkpost Handover -> transitions straight into Mission 4 Stormy Night Raid!
+    this.cutscenes?.play('police', () => {
+      this.mission = 4;
+      this.stage = 'm4_raid';
+      this._saveProgress(4);
+      this.world.setStormMode(true);
+      this.music?.setMood('ACTION');
+      poachers.setActive(true);
+      jeep?.setHeadlights(true);
+      if (player && !player.inJeep) player.setTorch(true);
+      this.audio.playDistantGunshot();
+      this.voice.say('m4_poachers_hq', { interrupt: true });
+      this._refreshObjectiveUI();
+    });
+    return true;
+  }
+
+  onPoacherRifleConfiscated(kavantissa) {
+    if (this.stage !== 'm4_raid') return;
+    this.mission = 5;
+    this.stage = 'm5_track';
+    this._saveProgress(5);
+    this.music?.setMood('EMOTIONAL');
+    kavantissa.setBloodTrailVisible(true);
+    this.voice.say('m4_camp_cleared', { interrupt: true });
+    this.voice.say('m5_kavantissa_hq', { interrupt: false });
+    this._refreshObjectiveUI();
+  }
+
+  onKavantissaTreatmentComplete(loggers, poachers, wildlife) {
+    if (this.stage === 'complete') return;
+    this.stage = 'complete';
+    this.mission = 6;
+    this._refreshObjectiveUI();
+
+    // Cutscene 6: Breathtaking Golden Sunrise Release over the lotus-filled Wewa!
+    this.cutscenes?.play('sunrise_release', () => {
+      const timeSec = this.getElapsedSeconds();
+      const rescuedCount =
+        1 +
+        (wildlife.deer.state === 'rescued' ? 1 : 0) +
+        (wildlife.elephant.state === 'deterred' ? 1 : 0);
+
+      if (this.cb.onMissionVictory) {
         this.cb.onMissionVictory({
           score: this.hud.score,
           rescuedCount,
-          arrestedCount: loggers.getArrestedCount(),
+          arrestedCount: loggers.getArrestedCount() + poachers.getArrestedCount(),
           elephantDeterred: wildlife.elephant.state === 'deterred',
           deerRescued: wildlife.deer.state === 'rescued',
           timeSec,
         });
-      }, 1500);
-    }
+      }
+    });
   }
 
-  getWaypointInfo(jeepPos, playerPos, inJeep, loggers, kavantissa) {
-    if (this.step === 1) {
-      return { pos: this.world.missionPoints.armoryRack, color: 'gold' };
+  getWaypointInfo(jeepPos, playerPos, inJeep, loggers, poachers, kavantissa) {
+    if (this.stage === 'm1_armory') return { pos: this.world.missionPoints.armoryRack, color: 'gold' };
+    if (this.stage === 'm1_elephant') return { pos: this.world.missionPoints.elephantSpot, color: 'gold' };
+    if (this.stage === 'm2_farmer') return { pos: this.world.missionPoints.villageWatchhut, color: 'gold' };
+    if (this.stage === 'm2_deer') return { pos: this.world.missionPoints.deerSpot, color: 'gold' };
+    if (this.stage === 'm3_loggers') {
+      const target = loggers.getNearestActiveLogger(playerPos);
+      return { pos: target ? target.root.position : this.world.missionPoints.loggingCamp, color: 'red' };
     }
-    if (this.step === 2) {
-      return { pos: inJeep ? this.world.missionPoints.trailhead : jeepPos, color: 'gold' };
+    if (this.stage === 'm3_load_jeep') return { pos: jeepPos, color: 'gold' };
+    if (this.stage === 'm3_police') return { pos: this.world.missionPoints.policeCheckpost, color: 'police' };
+    if (this.stage === 'm4_raid') {
+      if (poachers.areBothArrested() && !poachers.rifleConfiscated) {
+        return { pos: poachers.rifleWorldPos, color: 'gold' };
+      }
+      const pTarget = poachers.getNearestActivePoacher(playerPos);
+      return { pos: pTarget ? pTarget.root.position : this.world.missionPoints.poacherCamp, color: 'red' };
     }
-    if (this.step === 3) {
-      return { pos: this.world.missionPoints.loggingCamp, color: 'red' };
-    }
-    if (this.step === 4) {
-      const targetLogger = loggers.getNearestActiveLogger(playerPos);
-      if (targetLogger) return { pos: targetLogger.root.position, color: 'red' };
-      return { pos: this.world.missionPoints.loggingCamp, color: 'red' };
-    }
-    if (this.step === 5) {
-      if (!this.suspectsLoaded) return { pos: jeepPos, color: 'gold' };
-      return { pos: this.world.missionPoints.policeCheckpost, color: 'police' };
-    }
-    if (this.step === 6 && kavantissa) {
-      return kavantissa.fenceActive
-        ? { pos: kavantissa.switchPos, color: 'red' }
-        : { pos: kavantissa.tuskerPos, color: 'gold' };
+    if (this.stage === 'm5_track' || this.stage === 'm5_treat') {
+      return { pos: kavantissa.tuskerRoot.position, color: this.stage === 'm5_track' ? 'red' : 'gold' };
     }
     return { pos: null, color: 'gold' };
   }
 
-  _refreshObjectiveUI(arrestedCount = 0, fenceActive = true) {
+  _refreshObjectiveUI(loggersCount = 0, poachersCount = 0, treatStep = 0) {
     const si = this.lang === 'si';
     this.elObjDot?.classList.remove('danger', 'police');
 
@@ -253,60 +432,78 @@ export class MissionDirector {
     let shortText = '';
     let text = '';
 
-    if (this.step === 1) {
-      tag = si ? 'පියවර 1/6' : 'STEP 1/6';
-      shortText = si ? 'ආයුධ ගන්න' : 'Get Weapons';
+    if (this.stage === 'm1_armory') {
+      tag = si ? 'මෙහෙයුම 1/5' : 'MISSION 1/5';
+      shortText = si ? 'ආයුධ ගන්න' : 'Get Armory Gear';
       text = si
         ? 'බීට්ටු කාර්යාලයෙන් පිස්ටලයයි අලි වෙඩි තුවක්කුවයි ගන්න (E)'
         : 'Collect Service Pistol & Ali-Wedi Gun at Beat Office Armory (E)';
-    } else if (this.step === 2) {
-      tag = si ? 'පියවර 2/6' : 'STEP 2/6';
-      shortText = si ? 'කැලෑවට යන්න' : 'Drive to Jungle';
+    } else if (this.stage === 'm1_elephant') {
+      tag = si ? 'මෙහෙයුම 1/5' : 'MISSION 1/5';
+      shortText = si ? 'වැව් මුර සංචාරය' : 'Wewa Patrol';
       text = si
-        ? '4x4 ජීප් එකට නැගලා වැව් පාරෙන් ඝන කැලෑ පිවිසුමට යන්න'
-        : 'Board 4x4 Jeep & drive past the Wewa to Deep Jungle Trailhead';
-    } else if (this.step === 3) {
-      tag = si ? 'පියවර 3/6' : 'STEP 3/6';
-      shortText = si ? 'පයින් ඇතුළට' : 'Jungle Recon';
+        ? 'ජීප් එකෙන් වැව් පාරේ ගිහින් පාර අවහිර කරන අලියා අලි වෙඩි තුවක්කුවෙන් පන්නන්න'
+        : 'Patrol the Wewa road by Jeep & safely deter the lone wild elephant using the Ali-Wedi gun';
+    } else if (this.stage === 'm2_farmer') {
+      tag = si ? 'මෙහෙයුම 2/5' : 'MISSION 2/5';
+      shortText = si ? 'ගැමි පැලට යන්න' : 'Chena Watchhut';
       text = si
-        ? 'පයින් ඝන කැලෑවට යන්න — අලියා පන්නලා මුවා බේරගෙන ගස් කපන සද්දේ පස්සේ යන්න'
-        : 'Hike into Deep Jungle — deter Elephant (Ali-Wedi), rescue Deer & track chainsaw';
+        ? 'උතුරු මායිමේ ගැමි හේන් පැලට ගොස් ගොවි මාමා හමුවන්න (E)'
+        : 'Drive to the northern Chena Watchhut & speak with the Village Farmer (E)';
+    } else if (this.stage === 'm2_deer') {
+      tag = si ? 'මෙහෙයුම 2/5' : 'MISSION 2/5';
+      shortText = si ? 'මුවා බේරාගන්න' : 'Free Snared Deer';
+      text = si
+        ? 'ඝන කැලෑවට පයින් ගොස් කම්බි මඳුවකට අහුවුණු තිත් මුවා බේරාගන්න (E)'
+        : 'Hike into the Deep Jungle & rescue the Spotted Deer caught in an illegal wire snare (E)';
+    } else if (this.stage === 'm3_loggers') {
+      tag = si ? `මෙහෙයුම 3/5 (${loggersCount}/3)` : `MISSION 3/5 (${loggersCount}/3)`;
+      shortText = si ? `දැව ජාවාරම් (${loggersCount}/3)` : `Loggers (${loggersCount}/3)`;
+      text = si
+        ? `කියත් සද්දේ පස්සේ ගිහින් හොර දැව ජාවාරම්කරුවන් 3 දෙනාම අත්අඩංගුවට ගන්න (${loggersCount}/3)`
+        : `Track the chainsaw, stop & arrest all 3 fleeing illegal loggers (${loggersCount}/3)`;
       this.elObjDot?.classList.add('danger');
-    } else if (this.step === 4) {
-      tag = si ? `පියවර 4/6 (${arrestedCount}/3)` : `STEP 4/6 (${arrestedCount}/3)`;
-      shortText = si ? `ජාවාරම්කරුවන් (${arrestedCount}/3)` : `Loggers (${arrestedCount}/3)`;
+    } else if (this.stage === 'm3_load_jeep') {
+      tag = si ? 'මෙහෙයුම 3/5' : 'MISSION 3/5';
+      shortText = si ? 'ජීප් එකට නංවන්න' : 'Load Suspects';
       text = si
-        ? `ජාවාරම්කරුවන් 3 දෙනාට පිස්ටලයෙන් වෙඩි තියලා අත්අඩංගුවට ගන්න (${arrestedCount}/3)`
-        : `Stop fleeing loggers with Pistol (2 hits) & arrest all 3 (${arrestedCount}/3)`;
+        ? '4x4 ජීප් රථයට ගොස් අත්අඩංගුවට ගත් ජාවාරම්කරුවන් නංවාගන්න (E)'
+        : 'Board the 4x4 Jeep to load arrested loggers for transport (E)';
+    } else if (this.stage === 'm3_police') {
+      tag = si ? 'මෙහෙයුම 3/5' : 'MISSION 3/5';
+      shortText = si ? 'පොලිස් මුරපොළ' : 'Police Handover';
+      text = si
+        ? 'ජීප් එක පොලිස් මුරපොළට අරන් ගොස් සැකකරුවන් භාර දෙන්න (E)'
+        : 'Drive Jeep to the Police Checkpost & hand over the suspects (E)';
+      this.elObjDot?.classList.add('police');
+    } else if (this.stage === 'm4_raid') {
+      tag = si ? `මෙහෙයුම 4/5 (${poachersCount}/2)` : `MISSION 4/5 (${poachersCount}/2)`;
+      shortText =
+        poachersCount < 2
+          ? si ? `දඩයක්කරුවන් (${poachersCount}/2)` : `Poachers (${poachersCount}/2)`
+          : si ? 'තුවක්කුව ගන්න' : 'Seize Rifle';
+      text =
+        poachersCount < 2
+          ? si
+            ? `රාත්‍රී වැස්සේ දඩයක්කාර කඳවුර වටලා දඩයක්කරුවන් දෙන්නාම අල්ලන්න (${poachersCount}/2)`
+            : `Raid the stormy night Poacher Camp & arrest both armed poachers (${poachersCount}/2)`
+          : si
+          ? 'කඳවුරේ ඇති හොර තුවක්කුව භාරයට ගන්න (E)'
+          : 'Confiscate the illegal poacher rifle at the camp crate (E)';
       this.elObjDot?.classList.add('danger');
-    } else if (this.step === 5) {
-      tag = si ? 'පියවර 5/6' : 'STEP 5/6';
-      if (!this.suspectsLoaded) {
-        shortText = si ? 'ජීප් එකට නංවන්න' : 'Load Jeep';
-        text = si
-          ? '4x4 ජීප් එක ළඟට ගිහින් සැකකරුවන් නංවාගන්න (E)'
-          : 'Return to 4x4 Jeep to load arrested suspects (E)';
-      } else {
-        shortText = si ? 'පොලිසියට යන්න' : 'Police Checkpost';
-        text = si
-          ? 'ජීප් එක පොලිස් මුරපොළට අරන් ගිහින් සැකකරුවන් භාර දෙන්න (E)'
-          : 'Drive Jeep to Police Checkpost & hand over suspects (E)';
-        this.elObjDot?.classList.add('police');
-      }
-    } else if (this.step === 6) {
-      tag = si ? 'අවසන් මෙහෙයුම 6/6' : 'FINALE 6/6';
-      if (fenceActive) {
-        shortText = si ? 'විදුලි වැට ඕෆ්' : 'Cut Fence';
-        text = si
-          ? 'පුරාණ නටබුන් ළඟ හොර විදුලි වැටේ ස්විචය විසන්ධි කරන්න (E)'
-          : 'Rush to Ancient Ruins & shut off the Illegal Electric Fence switch (E)';
-        this.elObjDot?.classList.add('danger');
-      } else {
-        shortText = si ? 'කාවන්තිස්ස බේරන්න' : 'Save Kavantissa';
-        text = si
-          ? 'තුවාල වූ කාවන්තිස්ස දළ ඇතා ළඟට ගොස් ප්‍රතිකාර කර බේරාගන්න (E)'
-          : 'Approach injured Tusker Kavantissa & administer field treatment (E)';
-      }
+    } else if (this.stage === 'm5_track') {
+      tag = si ? 'අවසන් මෙහෙයුම 5/5' : 'FINALE 5/5';
+      shortText = si ? 'කාවන්තිස්ස සොයන්න' : 'Find Kavantissa';
+      text = si
+        ? 'වැස්සේ ලේ සලකුණු ඔස්සේ උතුරු වැව් ඉවුරට ගොස් තුවාල වූ කාවන්තිස්ස සොයාගන්න'
+        : 'Follow the glowing blood trail clues to the Northern Wewa Clearing & find Kavantissa';
+      this.elObjDot?.classList.add('danger');
+    } else if (this.stage === 'm5_treat') {
+      tag = si ? `අවසන් මෙහෙයුම 5/5 (${treatStep}/3)` : `FINALE 5/5 (${treatStep}/3)`;
+      shortText = si ? `ප්‍රතිකාර (${treatStep}/3)` : `Vet Rescue (${treatStep}/3)`;
+      text = si
+        ? `පශු වෛද්‍යවරිය සමඟ කාවන්තිස්සගේ වෙඩි තුවාලයට ප්‍රතිකාර කරන්න [E] (${treatStep}/3)`
+        : `Assist the Wildlife Vet Team to treat Kavantissa’s gunshot wound [E] (${treatStep}/3)`;
     } else {
       tag = si ? '🏆 ජයග්‍රහණය' : '🏆 VICTORY';
       shortText = si ? 'නිදහස් මුර සංචාරය' : 'Free Patrol';
@@ -320,34 +517,56 @@ export class MissionDirector {
     if (this.elObjText) this.elObjText.textContent = text;
   }
 
-  update(dt, { focusPos, playerPos, jeepPos, inJeep, loggers, kavantissa }) {
+  update(dt, { focusPos, playerPos, jeepPos, inJeep, wildlife, loggers, poachers, kavantissa }) {
     this.elapsed += dt;
     this.pillarUniforms.uTime.value = this.elapsed;
 
-    if (this.step === 2) {
-      const th = this.world.missionPoints.trailhead;
-      if (Math.hypot(focusPos.x - th.x, focusPos.z - th.z) <= 16.5) {
-        this.step = 3;
-        this._refreshObjectiveUI(0, true);
-        this.voice.say('step3_trailhead', { interrupt: true });
+    // Automatic mission stage transitions
+    if (this.stage === 'm1_elephant' && wildlife.elephant.state === 'deterred') {
+      this.mission = 2;
+      this.stage = 'm2_farmer';
+      this._saveProgress(2);
+      this._refreshObjectiveUI();
+    } else if (this.stage === 'm2_farmer' && !this.farmerCutsceneDone) {
+      const h = this.world.missionPoints.villageWatchhut;
+      if (Math.hypot(focusPos.x - h.x, focusPos.z - h.z) <= 8.2) {
+        this.triggerFarmerTipoff();
       }
-    } else if (this.step === 3) {
-      if (loggers.spotted) {
-        this.step = 4;
-        this._refreshObjectiveUI(loggers.getArrestedCount(), true);
-      }
-    } else if (this.step === 4) {
-      this._refreshObjectiveUI(loggers.getArrestedCount(), true);
+    } else if (this.stage === 'm2_deer' && wildlife.deer.state === 'rescued') {
+      this.mission = 3;
+      this.stage = 'm3_loggers';
+      this._saveProgress(3);
+      this.music?.setMood('ACTION');
+      this.voice.say('m3_loggers_hq', { interrupt: false });
+      this._refreshObjectiveUI(0);
+    } else if (this.stage === 'm3_loggers') {
+      const cnt = loggers.getArrestedCount();
+      this._refreshObjectiveUI(cnt);
       if (loggers.areAllArrested()) {
-        this.step = 5;
-        this._refreshObjectiveUI(3, true);
+        this.stage = 'm3_load_jeep';
+        this._refreshObjectiveUI(3);
       }
-    } else if (this.step === 6 && kavantissa) {
-      this._refreshObjectiveUI(3, kavantissa.fenceActive);
+    } else if (this.stage === 'm4_raid') {
+      this._refreshObjectiveUI(3, poachers.getArrestedCount());
+    } else if (this.stage === 'm5_track' && !this.kavantissaFoundTriggered) {
+      const kp = kavantissa.tuskerRoot.position;
+      if (Math.hypot(focusPos.x - kp.x, focusPos.z - kp.z) <= 15.5) {
+        this.kavantissaFoundTriggered = true;
+        kavantissa.found = true;
+        // Cutscene 4 (Finding Wounded Kavantissa) -> seamlessly triggers Cutscene 5 (Vet Team Arrival!)
+        this.cutscenes?.play('found_kavantissa', () => {
+          this.cutscenes?.play('vet_arrive', () => {
+            this.stage = 'm5_treat';
+            this._refreshObjectiveUI(3, 2, kavantissa.treatStep);
+          });
+        });
+      }
+    } else if (this.stage === 'm5_treat') {
+      this._refreshObjectiveUI(3, 2, kavantissa.treatStep);
     }
 
-    const wpInfo = this.getWaypointInfo(jeepPos, playerPos, inJeep, loggers, kavantissa);
-    if (wpInfo.pos) {
+    const wpInfo = this.getWaypointInfo(jeepPos, playerPos, inJeep, loggers, poachers, kavantissa);
+    if (wpInfo.pos && !this.cutscenes?.active) {
       this.beaconGroup.visible = true;
       const wy = this.world.getHeightAt(wpInfo.pos.x, wpInfo.pos.z);
       this.beaconGroup.position.set(wpInfo.pos.x, wy, wpInfo.pos.z);

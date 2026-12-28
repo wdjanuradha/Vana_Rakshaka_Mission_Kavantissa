@@ -126,7 +126,7 @@ export function mergeDedupeSortTop20(existingList = [], newEntry = null) {
 
 async function fetchLocalSeed() {
   try {
-    const res = await fetch('./data/leaderboard.json', { cache: 'no-store' });
+    const res = await fetch('./data/leaderboard.json?v=2.0', { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       if (data && Array.isArray(data.top)) return data.top;

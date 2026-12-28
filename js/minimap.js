@@ -35,7 +35,7 @@ export class TacticalMinimap {
     this.elChip?.classList.toggle('hidden', !this.minimized);
   }
 
-  update(dt, { focusPos, headingRad, jeepPos, inJeep, waypointPos, waypointColor = 'gold', wildlife, loggers, step }) {
+  update(dt, { focusPos, headingRad, jeepPos, inJeep, waypointPos, waypointColor = 'gold', wildlife, loggers, poachers, step }) {
     this.pulseTime += dt;
     this.accum += dt;
     if (this.accum < 0.033) return;
@@ -183,7 +183,7 @@ export class TacticalMinimap {
       ctx.fill();
     }
 
-    // 7. 3 Illegal Loggers (pulsing red when fleeing, amber when surrendered!)
+    // 7. 3 Illegal Loggers + 2 Armed Poachers (pulsing red when fleeing, amber when surrendered!)
     if (loggers?.loggers) {
       for (const lg of loggers.loggers) {
         if (lg.state !== 'fleeing' && lg.state !== 'surrendered' && lg.state !== 'working') continue;
@@ -192,6 +192,19 @@ export class TacticalMinimap {
         ctx.beginPath();
         ctx.arc(lp.x, lp.y, 4.3, 0, Math.PI * 2);
         ctx.fillStyle = lg.state === 'surrendered' ? '#ffc940' : '#ff3830';
+        ctx.fill();
+        ctx.strokeStyle = '#180505';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+    }
+    if (poachers?.active && poachers?.poachers) {
+      for (const p of poachers.poachers) {
+        if (p.state === 'arrested') continue;
+        const pp = toMap(p.root.position.x, p.root.position.z);
+        ctx.beginPath();
+        ctx.arc(pp.x, pp.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = p.state === 'surrendered' ? '#ffc940' : '#ff5522';
         ctx.fill();
         ctx.strokeStyle = '#180505';
         ctx.lineWidth = 1.3;

@@ -14,6 +14,7 @@ import {
   createGrassTuftAlphaTexture,
   createGraniteMossPBR,
   createWoodPlankPBR,
+  createThatchPBR,
 } from './textures.js';
 
 function createRNG(seed) {
@@ -98,35 +99,45 @@ export class SanctuaryWorld {
     this.wewaCenter = new THREE.Vector2(38, -32);
     this.wewaRadius = 33;
 
-    // Atmosphere state
+    // Atmosphere & Weather state (Director's Cut v2.0: Dynamic Storm Rain + Golden Dawn Sunrise)
     this.targetNight = 0;
     this.nightFactor = 0;
+    this.targetStorm = 0;
+    this.stormFactor = 0;
+    this.targetSunrise = 0;
+    this.sunriseFactor = 0;
     this.deepJungleFactor = 0;
     this.windUniform = { value: 0 };
     this.elapsed = 0;
+    this.npcs = {};
 
     // Spatial hash for fast static collision checks
     this.colliders = [];
     this.gridCellSize = 12;
     this.colliderGrid = new Map();
 
-    // Stage 2 Key Mission & Sanctuary Coordinates
+    // Director's Cut v2.0 — 5-Mission Continuous Campaign Coordinates
     this.missionPoints = {
       beatOffice: new THREE.Vector3(-11, 0, 10),
       armoryRack: new THREE.Vector3(-5.6, 0, 12.2),
       jeepSpawn: new THREE.Vector3(1.8, 0, 9.0),
-      trailhead: new THREE.Vector3(74, 0, -86),        // Deep Jungle Trailhead Barrier
-      elephantSpot: new THREE.Vector3(56, 0, -98),     // Wild Elephant patrol spot
-      deerSpot: new THREE.Vector3(38, 0, -110),        // Snared Spotted Deer spot
-      loggingCamp: new THREE.Vector3(20, 0, -124),     // Illegal Loggers Clearing
-      policeCheckpost: new THREE.Vector3(-24, 0, 56),  // Sri Lankan Police Checkpost
+      elephantSpot: new THREE.Vector3(92, 0, -20),        // M1: Wild elephant blocking Wewa jungle road
+      villageWatchhut: new THREE.Vector3(88, 0, -64),     // M2: Rustic Chena Watchhut (පැල) + Farmer NPC
+      trailhead: new THREE.Vector3(74, 0, -86),           // M2/M3: Deep Jungle Footpath Entrance
+      deerSpot: new THREE.Vector3(44, 0, -106),           // M2: Snared Spotted Deer in deep jungle
+      loggingCamp: new THREE.Vector3(20, 0, -124),        // M3: Illegal Loggers Clearing
+      policeCheckpost: new THREE.Vector3(-24, 0, 56),     // M3: Sri Lankan Police Checkpost
+      poacherCamp: new THREE.Vector3(-36, 0, -96),        // M4: Stormy Night Armed Poacher Camp
+      kavantissaClearing: new THREE.Vector3(14, 0, -66),  // M5: Rain-soaked Northern Wewa Rescue Glade
     };
 
     this.landmarks = [
       { id: 'beatOffice', icon: '🏠', en: 'Forest Beat Office', si: 'වනජීවී බීට්ටු කාර්යාලය', x: -11, z: 10, radius: 22 },
       { id: 'wewa', icon: '💧', en: 'Kavantissa Wewa', si: 'කාවන්තිස්ස වැව', x: 38, z: -32, radius: 44 },
+      { id: 'villageWatchhut', icon: '🛖', en: 'Chena Watchhut', si: 'ගැමි හේන් පැල', x: 88, z: -64, radius: 18 },
       { id: 'trailhead', icon: '🚧', en: 'Deep Jungle Trailhead', si: 'ඝන වන පිවිසුම', x: 74, z: -86, radius: 18 },
       { id: 'loggingCamp', icon: '🪓', en: 'Illegal Logging Clearing', si: 'හොර දැව කපන ස්ථානය', x: 20, z: -124, radius: 26 },
+      { id: 'poacherCamp', icon: '🔥', en: 'Poacher Camp', si: 'දඩයක්කාර කඳවුර', x: -36, z: -96, radius: 22 },
       { id: 'policeCheckpost', icon: '🚔', en: 'Police Checkpost', si: 'පොලිස් මුරපොළ', x: -24, z: 56, radius: 22 },
       { id: 'ruins', icon: '🏛️', en: 'Ancient Kavantissa Ruins', si: 'පුරාණ කාවන්තිස්ස නටබුන්', x: -64, z: -64, radius: 24 },
     ];
@@ -152,6 +163,7 @@ export class SanctuaryWorld {
       grassAlpha: createGrassTuftAlphaTexture(),
       granite: createGraniteMossPBR(),
       wood: createWoodPlankPBR(),
+      thatch: createThatchPBR(),
     };
 
     this._buildPathsData();
@@ -160,6 +172,8 @@ export class SanctuaryWorld {
     this._buildLateriteRoadRibbon();
     this._buildAuthenticWewa();
     this._buildBeatOfficeAndArmory();
+    this._buildSeniorOfficerNPC();
+    this._buildVillageWatchhutAndFarmer();
     this._buildDeepJungleBarrier();
     this._buildLoggingClearing();
     this._buildPoliceCheckpost();
@@ -167,6 +181,8 @@ export class SanctuaryWorld {
     this._buildGraniteOutcrop();
     this._populateSanctuaryAndDeepJungle();
     this._populateSwayingGrassField();
+    this._buildSunbeamGodRays();
+    this._buildStormRainSystem();
     this._buildSoaringBirds();
     this._buildDustMotesAndFireflies();
 
@@ -273,10 +289,12 @@ export class SanctuaryWorld {
     return this._sampleGrid(this.footDistGrid, x, z);
   }
 
-  // Returns 0..1 indicating how deep inside the enclosed Deep Jungle Zone (north sector) a point is
+  // Returns 0..1 indicating how deep inside enclosed dense jungle a point is (tightens fog & canopy mood!)
   getDeepJungleFactorAt(x, z) {
-    const d = Math.hypot(x - 42, z + 114);
-    return 1.0 - smoothstep(22, 62, d);
+    const northJungle = 1.0 - smoothstep(26, 78, Math.hypot(x - 24, z + 112));
+    const poacherWoods = 1.0 - smoothstep(18, 52, Math.hypot(x + 36, z + 96));
+    const offRoad = smoothstep(5.5, 16.0, this.getTrackDistance(x, z)) * 0.45;
+    return Math.min(1.0, Math.max(northJungle, poacherWoods, offRoad));
   }
 
   _wewaNormalizedDist(x, z) {
@@ -324,6 +342,27 @@ export class SanctuaryWorld {
     if (logDist < 19) {
       const f = 1 - smoothstep(9, 19, logDist);
       h = h * (1 - f) + 0.9 * f;
+    }
+
+    // Flatten Village Watchhut (Chena) glade
+    const hutDist = Math.hypot(x - 88, z + 64);
+    if (hutDist < 16) {
+      const f = 1 - smoothstep(7, 16, hutDist);
+      h = h * (1 - f) + 0.65 * f;
+    }
+
+    // Flatten Night Poacher Camp clearing
+    const poachDist = Math.hypot(x + 36, z + 96);
+    if (poachDist < 17) {
+      const f = 1 - smoothstep(8, 17, poachDist);
+      h = h * (1 - f) + 0.85 * f;
+    }
+
+    // Flatten Kavantissa Northern Wewa Rescue Glade (muddy bank overlooking the Wewa!)
+    const kavDist = Math.hypot(x - 14, z + 66);
+    if (kavDist < 16) {
+      const f = 1 - smoothstep(7, 16, kavDist);
+      h = h * (1 - f) + 0.45 * f;
     }
 
     // Authentic Sunken Wewa Reservoir Basin + Raised Earthen Wewa Bund (වැව් බැම්ම) on S/W side!
@@ -521,10 +560,13 @@ export class SanctuaryWorld {
     this.scene.add(this.moonLight);
   }
 
-  _updateSkySunPosition(n) {
-    const elevation = THREE.MathUtils.lerp(13.5, -5.5, n);
+  _updateSkySunPosition(n, sunrise = 0) {
+    // Normal day = 13.5 deg, Night = -5.5 deg, Golden Dawn Sunrise = 4.2 deg right over the Wewa!
+    const baseElev = THREE.MathUtils.lerp(13.5, -5.5, n);
+    const elevation = THREE.MathUtils.lerp(baseElev, 4.4, sunrise);
+    const azimuth = THREE.MathUtils.lerp(58, 118, sunrise);
     const phi = THREE.MathUtils.degToRad(90 - elevation);
-    const theta = THREE.MathUtils.degToRad(58);
+    const theta = THREE.MathUtils.degToRad(azimuth);
     this.sunVector.setFromSphericalCoords(1, phi, theta);
     this.sky.material.uniforms['sunPosition'].value.copy(this.sunVector);
   }
@@ -1136,6 +1178,264 @@ export class SanctuaryWorld {
     if (this.armoryHalo) this.armoryHalo.visible = !collected;
   }
 
+  // Sculpted Senior Wildlife Officer (Boss) standing outside Beat Office for Cutscene 1 Briefing!
+  _buildSeniorOfficerNPC() {
+    const sx = -6.6;
+    const sz = 9.8;
+    const sy = this.getHeightAt(sx, sz);
+
+    const npc = new THREE.Group();
+    npc.position.set(sx, sy, sz);
+    npc.rotation.y = Math.PI * 0.38;
+
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0x5c683c, roughness: 0.84 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2f3829, roughness: 0.88 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x8f5e3d, roughness: 0.72 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x2a2725, roughness: 0.88 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6be58, metalness: 0.65, roughness: 0.3 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x211914, roughness: 0.6 });
+
+    for (const lx of [-0.11, 0.11]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.62, 6, 8), pantsMat);
+      leg.position.set(lx, 0.46, 0);
+      leg.castShadow = true;
+      npc.add(leg);
+      const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.12, 5, 8), bootMat);
+      boot.rotation.x = Math.PI / 2;
+      boot.position.set(lx, 0.08, 0.04);
+      npc.add(boot);
+    }
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.4, 6, 12), shirtMat);
+    torso.scale.set(1.12, 1.0, 0.74);
+    torso.position.y = 1.18;
+    torso.castShadow = true;
+    npc.add(torso);
+
+    // Senior Officer Gold Shoulder Bars
+    for (const ax of [-0.18, 0.18]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.04), goldMat);
+      bar.position.set(ax, 1.46, 0);
+      npc.add(bar);
+    }
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(0.27, 1.38, 0);
+    const la = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.44, 5, 8), shirtMat);
+    la.position.y = -0.22;
+    leftArm.add(la);
+    npc.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(-0.27, 1.38, 0);
+    const ra = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.44, 5, 8), shirtMat);
+    ra.position.y = -0.22;
+    rightArm.add(ra);
+    npc.add(rightArm);
+
+    const head = new THREE.Group();
+    head.position.set(0, 1.54, 0);
+    const skull = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.055, 6, 10), skinMat);
+    skull.position.y = 0.12;
+    skull.castShadow = true;
+    head.add(skull);
+    const mustache = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.065, 4, 6), hairMat);
+    mustache.rotation.z = Math.PI / 2;
+    mustache.position.set(0, 0.075, 0.11);
+    head.add(mustache);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 14), shirtMat);
+    brim.position.y = 0.22;
+    head.add(brim);
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.12, 12), shirtMat);
+    crown.position.y = 0.28;
+    head.add(crown);
+    npc.add(head);
+
+    this.scene.add(npc);
+    this.npcs.seniorOfficer = { root: npc, head, leftArm, rightArm, talking: false };
+  }
+
+  // Rustic Sri Lankan Chena Watchhut (පැල) & Sculpted Village Farmer NPC (ගැමි ගොවි මාමා) for Mission 2!
+  _buildVillageWatchhutAndFarmer() {
+    const hx = this.missionPoints.villageWatchhut.x;
+    const hz = this.missionPoints.villageWatchhut.z;
+    const hy = this.getHeightAt(hx, hz);
+
+    const group = new THREE.Group();
+    group.position.set(hx, hy, hz);
+    group.rotation.y = -Math.PI * 0.22;
+
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.bark.map,
+      bumpMap: this.pbr.bark.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.92,
+    });
+    const plankMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.wood.map,
+      bumpMap: this.pbr.wood.bumpMap,
+      bumpScale: 0.1,
+      roughness: 0.88,
+    });
+    const thatchMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.thatch.map,
+      bumpMap: this.pbr.thatch.bumpMap,
+      bumpScale: 0.18,
+      roughness: 0.94,
+      side: THREE.DoubleSide,
+    });
+
+    // 4 Rustic Jungle-Timber Stilts elevating the Chena Watchhut (පැල)
+    const hutOffset = new THREE.Group();
+    hutOffset.position.set(2.4, 0, -2.2);
+    for (const [px, pz] of [[-1.35, -1.2], [1.35, -1.2], [-1.35, 1.2], [1.35, 1.2]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.6, 7), timberMat);
+      pole.position.set(px, 1.8, pz);
+      pole.castShadow = true;
+      hutOffset.add(pole);
+    }
+
+    // Elevated Wooden Floor Deck & Bamboo Railings
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 2.9), plankMat);
+    deck.position.y = 2.05;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    hutOffset.add(deck);
+
+    for (const rz of [-1.25, 1.25]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.9, 6), timberMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(0, 2.7, rz);
+      hutOffset.add(rail);
+    }
+
+    // Sloped Woven Cadjan / Thatch Gable Roof
+    const roofGeo = new THREE.ConeGeometry(2.65, 1.55, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roof = new THREE.Mesh(roofGeo, thatchMat);
+    roof.scale.set(1.15, 1.0, 1.05);
+    roof.position.y = 4.15;
+    roof.castShadow = true;
+    hutOffset.add(roof);
+
+    // Rustic Wooden Ladder leaning up to the deck
+    for (const lx of [-0.32, 0.32]) {
+      const side = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.55, 6), timberMat);
+      side.position.set(lx, 1.1, 1.75);
+      side.rotation.x = -0.35;
+      hutOffset.add(side);
+    }
+    for (let i = 0; i < 6; i++) {
+      const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.68, 5), timberMat);
+      rung.rotation.z = Math.PI / 2;
+      rung.position.set(0, 0.32 + i * 0.34, 2.05 - i * 0.12);
+      hutOffset.add(rung);
+    }
+
+    // Hanging Warm Kerosene Lantern under watchhut eave
+    const hutLanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffd27a,
+      emissive: 0xff9a2e,
+      emissiveIntensity: 1.6,
+    });
+    const hutLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.24, 8), hutLanternMat);
+    hutLantern.position.set(-1.32, 3.25, 1.32);
+    hutOffset.add(hutLantern);
+    const hutLight = new THREE.PointLight(0xffa43c, 1.6, 18, 1.5);
+    hutLight.position.set(-1.32, 3.1, 1.38);
+    hutOffset.add(hutLight);
+    this.nightLanterns.push({ light: hutLight, mat: hutLanternMat, maxIntensity: 3.4 });
+
+    group.add(hutOffset);
+    this.addCollider(hx + 2.0, hz - 2.0, 2.3, 'building');
+
+    // Sculpted Sri Lankan Village Farmer NPC (ගැමි ගොවි මාමා):
+    // Checked sarong, crisp off-white village shirt, shoulder towel (ලේන්සුව), holding lantern!
+    const farmer = new THREE.Group();
+    farmer.position.set(-1.1, 0, 1.6);
+    farmer.rotation.y = Math.PI * 0.25;
+
+    const cSar = document.createElement('canvas');
+    cSar.width = 128;
+    cSar.height = 128;
+    const fctx = cSar.getContext('2d');
+    fctx.fillStyle = '#24523c';
+    fctx.fillRect(0, 0, 128, 128);
+    fctx.fillStyle = '#c98e3a';
+    for (let i = 0; i < 128; i += 20) {
+      fctx.fillRect(i, 0, 5, 128);
+      fctx.fillRect(0, i, 128, 5);
+    }
+    const sarongTex = new THREE.CanvasTexture(cSar);
+    sarongTex.colorSpace = THREE.SRGBColorSpace;
+
+    const sarongMat = new THREE.MeshStandardMaterial({ map: sarongTex, roughness: 0.9 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe9e4d4, roughness: 0.86 });
+    const towelMat = new THREE.MeshStandardMaterial({ color: 0xb83a2c, roughness: 0.9 }); // Classic red-accented ලේන්සුව!
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x8a5838, roughness: 0.76 });
+    const greyHair = new THREE.MeshStandardMaterial({ color: 0x454240, roughness: 0.9 });
+
+    const sarong = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.88, 12), sarongMat);
+    sarong.position.y = 0.46;
+    sarong.castShadow = true;
+    farmer.add(sarong);
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.36, 6, 10), shirtMat);
+    torso.scale.set(1.06, 1.0, 0.72);
+    torso.position.y = 1.15;
+    torso.castShadow = true;
+    farmer.add(torso);
+
+    // Classic Sri Lankan Shoulder Towel (ලේන්සුව) draped over left shoulder!
+    const towelFront = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 0.045), towelMat);
+    towelFront.position.set(0.13, 1.18, 0.14);
+    const towelBack = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.045), towelMat);
+    towelBack.position.set(0.13, 1.2, -0.13);
+    const towelTop = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.045, 0.28), towelMat);
+    towelTop.position.set(0.13, 1.42, 0.0);
+    farmer.add(towelFront, towelBack, towelTop);
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(0.24, 1.34, 0);
+    const la = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.42, 5, 8), skinMat);
+    la.position.y = -0.22;
+    leftArm.add(la);
+    farmer.add(leftArm);
+
+    const rightArm = new THREE.Group();
+    rightArm.position.set(-0.24, 1.34, 0);
+    const ra = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.42, 5, 8), skinMat);
+    ra.position.y = -0.22;
+    rightArm.add(ra);
+
+    // Farmer holds glowing village kerosene lantern in right hand!
+    const handLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.2, 8), hutLanternMat);
+    handLantern.position.set(0, -0.46, 0.14);
+    rightArm.add(handLantern);
+    rightArm.rotation.x = -0.55;
+    farmer.add(rightArm);
+
+    const head = new THREE.Group();
+    head.position.set(0, 1.48, 0);
+    const skull = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.05, 6, 10), skinMat);
+    skull.position.y = 0.12;
+    skull.castShadow = true;
+    head.add(skull);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.114, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), greyHair);
+    hair.position.set(0, 0.15, -0.01);
+    head.add(hair);
+    const mustache = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.06, 4, 6), greyHair);
+    mustache.rotation.z = Math.PI / 2;
+    mustache.position.set(0, 0.075, 0.105);
+    head.add(mustache);
+    farmer.add(head);
+
+    group.add(farmer);
+    this.scene.add(group);
+
+    this.npcs.farmer = { root: farmer, worldAnchor: group, head, leftArm, rightArm, talking: false };
+  }
+
   _buildDeepJungleBarrier() {
     const bx = this.missionPoints.trailhead.x;
     const bz = this.missionPoints.trailhead.z;
@@ -1352,23 +1652,36 @@ export class SanctuaryWorld {
     belt.scale.set(1.12, 0.75, 1);
     belt.position.y = 0.94;
     officer.add(belt);
-    for (const ax of [-0.26, 0.26]) {
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.44, 5, 8), khakiMat);
-      arm.position.set(ax, 1.14, 0);
-      officer.add(arm);
-    }
+    const pLeftArm = new THREE.Group();
+    pLeftArm.position.set(0.26, 1.35, 0);
+    const pla = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.44, 5, 8), khakiMat);
+    pla.position.y = -0.22;
+    pLeftArm.add(pla);
+    officer.add(pLeftArm);
+
+    const pRightArm = new THREE.Group();
+    pRightArm.position.set(-0.26, 1.35, 0);
+    const pra = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.44, 5, 8), khakiMat);
+    pra.position.y = -0.22;
+    pRightArm.add(pra);
+    officer.add(pRightArm);
+
+    const pHead = new THREE.Group();
+    pHead.position.y = 1.5;
     const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.05, 6, 10), skinMat);
-    head.position.y = 1.62;
-    officer.add(head);
+    head.position.y = 0.12;
+    pHead.add(head);
     // Iconic Sri Lankan Police Peaked Cap
     const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.115, 0.09, 12), khakiMat);
-    capCrown.position.y = 1.74;
-    officer.add(capCrown);
+    capCrown.position.y = 0.24;
+    pHead.add(capCrown);
     const capPeak = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.025, 0.14), bootMat);
-    capPeak.position.set(0, 1.7, 0.11);
-    officer.add(capPeak);
+    capPeak.position.set(0, 0.2, 0.11);
+    pHead.add(capPeak);
+    officer.add(pHead);
 
     group.add(officer);
+    this.npcs.policeOfficer = { root: officer, worldAnchor: group, head: pHead, leftArm: pLeftArm, rightArm: pRightArm, talking: false };
     this.policeHandoverSpot = new THREE.Vector3(px - 2.3, py, pz - 1.5);
     this.scene.add(group);
   }
@@ -1522,13 +1835,17 @@ export class SanctuaryWorld {
     return mergeGeometries(planes);
   }
 
-  // Populates both sanctuary trees AND ultra-dense enclosed Deep Jungle canopy + vines + rotting logs!
+  // Director's Cut v2.0 — True Dense Deep Sri Lankan Jungle Overhaul!
+  // Batched into < 8 InstancedMesh draw calls for 2,600+ jungle elements (50–60 FPS on mobile):
+  // - Arching Jungle Canopy Corridors hugging BOTH sides of the winding patrol road & footpath
+  // - Natural Wall-of-Green Forest Sightlines surrounding clearings & perimeter
+  // - Dense Leafy Ferns, Thorny Shrubs, Hanging Vines/Lianas, Mossy Boulders & Fallen Trunks
   _populateSanctuaryAndDeepJungle() {
     const rng = createRNG(2026);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
-    const maxTrees = 520; // 320 sanctuary + 200 ultra-dense Deep Jungle canopy trees!
+    const maxTrees = 920; // Dense Canopy Corridors + Deep Jungle + Sightline Walls!
     const trunkGeo = this._createGnarledTrunkGeometry();
     const trunkMat = new THREE.MeshStandardMaterial({
       map: this.pbr.bark.map,
@@ -1553,53 +1870,75 @@ export class SanctuaryWorld {
     canopyClusters.castShadow = true;
     canopyClusters.receiveShadow = true;
 
-    const canopyTints = [0xd4ecbe, 0xbedd9e, 0xdce6b6, 0x9ec882, 0xc2d896];
-    const deepTints = [0x8eb874, 0x76a35e, 0x9ac07b, 0x699455];
+    const canopyTints = [0xc2e2a4, 0xa8cf86, 0xcad99c, 0x89ba6c, 0xb0cc84];
+    const deepTints = [0x75a65c, 0x5c8c48, 0x86b068, 0x4f7c40, 0x679450];
     const crownOffsets = [
-      [0, 4.95, 0, 1.22],
-      [1.55, 4.5, 0.45, 0.98],
-      [-1.42, 4.55, -0.6, 1.0],
-      [0.2, 4.4, -1.45, 0.95],
+      [0, 5.15, 0, 1.48],
+      [1.75, 4.65, 0.55, 1.2],
+      [-1.65, 4.7, -0.65, 1.22],
+      [0.25, 4.5, -1.65, 1.15],
     ];
 
     let treeCount = 0;
     let clusterCount = 0;
 
-    const tryPlaceTree = (x, z, isDeepZone) => {
-      if (treeCount >= maxTrees) return;
-      if (Math.abs(x) > this.halfWorld - 8 || Math.abs(z) > this.halfWorld - 8) return;
-      if (this.getTrackDistance(x, z) < (isDeepZone ? 5.6 : 6.4)) return;
-      if (this.getFootpathDistance(x, z) < 3.2) return;
-      if (Math.hypot(x + 8, z - 10) < 16) return;
-      if (Math.hypot(x + 24, z - 56) < 15) return;
-      if (Math.hypot(x - 20, z + 124) < 13) return; // Keep Illegal Logging Clearing open
-      if (Math.hypot(x - 74, z + 86) < 6.5) return;
-      if (Math.hypot(x + 64, z + 64) < 12) return;
-      if (Math.hypot(x + 76, z - 44) < 11) return;
+    const isClearZone = (x, z, roadMargin = 5.0) => {
+      if (Math.abs(x) > this.halfWorld - 6 || Math.abs(z) > this.halfWorld - 6) return true;
+      if (this.getTrackDistance(x, z) < roadMargin) return true;
+      if (this.getFootpathDistance(x, z) < 2.8) return true;
+      if (Math.hypot(x + 8, z - 10) < 15.5) return true; // Beat Office
+      if (Math.hypot(x + 24, z - 56) < 14.5) return true; // Police Checkpost
+      if (Math.hypot(x - 20, z + 124) < 12.5) return true; // Logging Clearing
+      if (Math.hypot(x - 88, z + 64) < 11.5) return true; // Village Watchhut
+      if (Math.hypot(x + 36, z + 96) < 12.0) return true; // Poacher Camp
+      if (Math.hypot(x - 14, z + 66) < 11.5) return true; // Kavantissa Wewa Rescue Glade
+      if (Math.hypot(x - 74, z + 86) < 6.0) return true; // Trailhead
+      if (Math.hypot(x + 64, z + 64) < 11.0) return true; // Ruins
+      if (Math.hypot(x + 76, z - 44) < 10.5) return true; // Granite Outcrop
+      return false;
+    };
+
+    const tryPlaceTree = (x, z, isDeepZone, leanTowardX = null, leanTowardZ = null) => {
+      if (treeCount >= maxTrees) return false;
+      if (isClearZone(x, z, isDeepZone ? 4.5 : 4.8)) return false;
 
       const y = this.getHeightAt(x, z);
-      if (y < this.waterY + 0.48) return;
+      if (y < this.waterY + 0.45) return false;
 
-      const scale = isDeepZone ? 1.08 + rng() * 0.95 : 0.82 + rng() * 0.78;
+      const scale = isDeepZone ? 1.16 + rng() * 0.92 : 0.96 + rng() * 0.86;
       const rotY = rng() * Math.PI * 2;
       const cosR = Math.cos(rotY);
       const sinR = Math.sin(rotY);
 
-      dummy.position.set(x, y - 0.12, z);
-      dummy.rotation.set((rng() - 0.5) * 0.06, rotY, (rng() - 0.5) * 0.06);
-      dummy.scale.set(scale, scale * (isDeepZone ? 1.15 + rng() * 0.3 : 0.92 + rng() * 0.22), scale);
+      // Slightly arch corridor trees inward over the road/trail to create shaded jungle tunnels!
+      let tiltX = (rng() - 0.5) * 0.08;
+      let tiltZ = (rng() - 0.5) * 0.08;
+      if (leanTowardX !== null && leanTowardZ !== null) {
+        const dx = leanTowardX - x;
+        const dz = leanTowardZ - z;
+        const l = Math.hypot(dx, dz) || 1;
+        tiltZ = -(dx / l) * 0.14;
+        tiltX = (dz / l) * 0.14;
+      }
+
+      dummy.position.set(x, y - 0.15, z);
+      dummy.rotation.set(tiltX, rotY, tiltZ);
+      dummy.scale.set(scale, scale * (isDeepZone ? 1.2 + rng() * 0.34 : 1.0 + rng() * 0.28), scale);
       dummy.updateMatrix();
       trunks.setMatrixAt(treeCount, dummy.matrix);
 
       const palette = isDeepZone ? deepTints : canopyTints;
       const baseHex = palette[Math.floor(rng() * palette.length)];
+      const archShiftX = leanTowardX !== null ? (leanTowardX - x) * 0.26 : 0;
+      const archShiftZ = leanTowardZ !== null ? (leanTowardZ - z) * 0.26 : 0;
+
       for (const [ox, oy, oz, cs] of crownOffsets) {
-        const wx = x + (ox * cosR - oz * sinR) * scale;
-        const wz = z + (ox * sinR + oz * cosR) * scale;
-        dummy.position.set(wx, y + oy * scale * (isDeepZone ? 1.12 : 1.0), wz);
-        dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI * 2, (rng() - 0.5) * 0.25);
-        const s = scale * cs * (isDeepZone ? 1.15 : 0.95);
-        dummy.scale.set(s, s * 0.88, s);
+        const wx = x + archShiftX + (ox * cosR - oz * sinR) * scale;
+        const wz = z + archShiftZ + (ox * sinR + oz * cosR) * scale;
+        dummy.position.set(wx, y + oy * scale * (isDeepZone ? 1.15 : 1.05), wz);
+        dummy.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
+        const s = scale * cs * (isDeepZone ? 1.24 : 1.08);
+        dummy.scale.set(s, s * 0.9, s);
         dummy.updateMatrix();
         canopyClusters.setMatrixAt(clusterCount, dummy.matrix);
         color.setHex(baseHex).offsetHSL(0, (rng() - 0.5) * 0.05, (rng() - 0.5) * 0.08);
@@ -1611,20 +1950,41 @@ export class SanctuaryWorld {
         this.addCollider(x, z, 0.52 * scale, 'tree');
       }
       treeCount++;
+      return true;
     };
 
-    // 1A. General Dry-Zone Sanctuary Trees (~300)
-    for (let i = 0; i < 1400 && treeCount < 305; i++) {
-      const ang = rng() * Math.PI * 2;
-      const rad = 14 + Math.sqrt(rng()) * 154;
-      tryPlaceTree(Math.cos(ang) * rad, Math.sin(ang) * rad, false);
+    // 1A. Dense Overhanging JUNGLE CANOPY CORRIDORS lining BOTH sides of the winding patrol road (~320 trees!)
+    for (let i = 0; i < this.trackSamples.length && treeCount < 320; i += 1) {
+      const p = this.trackSamples[i];
+      const pNext = this.trackSamples[(i + 1) % this.trackSamples.length];
+      const tx = pNext.x - p.x;
+      const tz = pNext.z - p.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+
+      for (const side of [-1, 1]) {
+        if (rng() > 0.68) continue;
+        const offset = 5.0 + rng() * 4.4;
+        const x = p.x + nx * side * offset + (rng() - 0.5) * 1.6;
+        const z = p.z + nz * side * offset + (rng() - 0.5) * 1.6;
+        tryPlaceTree(x, z, true, p.x, p.z);
+      }
     }
 
-    // 1B. Ultra-Dense Enclosed Deep Jungle Canopy Zone around Trailhead -> Elephant -> Deer -> Logging Camp (~215)
-    for (let i = 0; i < 1200 && treeCount < maxTrees; i++) {
-      const x = -18 + rng() * 135;
-      const z = -156 + rng() * 82;
+    // 1B. Deep Jungle Footpath Tunnel + Poacher Northern Woods (~310 trees!)
+    for (let i = 0; i < 1600 && treeCount < 630; i++) {
+      const pickPoacherZone = rng() > 0.62;
+      const x = pickPoacherZone ? -95 + rng() * 115 : -18 + rng() * 135;
+      const z = pickPoacherZone ? -152 + rng() * 88 : -158 + rng() * 86;
       tryPlaceTree(x, z, true);
+    }
+
+    // 1C. Natural Forest Sightline Walls & Mid-Sanctuary Dense Woodland (~290 trees!)
+    for (let i = 0; i < 1500 && treeCount < maxTrees; i++) {
+      const ang = rng() * Math.PI * 2;
+      const rad = 18 + Math.sqrt(rng()) * 150;
+      tryPlaceTree(Math.cos(ang) * rad, Math.sin(ang) * rad, rad > 110);
     }
 
     trunks.count = treeCount;
@@ -1633,23 +1993,40 @@ export class SanctuaryWorld {
     this.instancedGroups.trunks = { list: [trunks], fullCount: treeCount };
     this.instancedGroups.canopies = { list: [canopyClusters], fullCount: clusterCount };
 
-    // 2. Hanging Jungle Vines draping down inside the Deep Jungle Zone!
-    const vineGeo = new THREE.CylinderGeometry(0.025, 0.018, 5.2, 5);
-    const vineMat = new THREE.MeshStandardMaterial({ color: 0x3b5c28, roughness: 0.9 });
-    applyWindSway(vineMat, this.windUniform, 0.22, 0.75);
-    const maxVines = 110;
+    // 2. Twisted Hanging Jungle Vines / Lianas draping from overhead canopy corridors & deep jungle!
+    const vineGeo = new THREE.CylinderGeometry(0.032, 0.018, 6.0, 5);
+    const vineMat = new THREE.MeshStandardMaterial({ color: 0x345924, roughness: 0.9 });
+    applyWindSway(vineMat, this.windUniform, 0.24, 0.8);
+    const maxVines = 240;
     const vines = new THREE.InstancedMesh(vineGeo, vineMat, maxVines);
     let vineCount = 0;
-    for (let i = 0; i < 260 && vineCount < maxVines; i++) {
-      const x = -6 + rng() * 105;
-      const z = -148 + rng() * 68;
-      if (this.getFootpathDistance(x, z) < 2.2) continue;
-      if (Math.hypot(x - 20, z + 124) < 12) continue;
+
+    // Road canopy vines (high overhead & edging both sides)
+    for (let i = 0; i < 240 && vineCount < 110; i++) {
+      const p = this.trackSamples[Math.floor(rng() * this.trackSamples.length)];
+      const ang = rng() * Math.PI * 2;
+      const off = 4.2 + rng() * 4.5;
+      const x = p.x + Math.cos(ang) * off;
+      const z = p.z + Math.sin(ang) * off;
+      const y = this.getHeightAt(x, z);
+      if (y < this.waterY + 0.5 || this.getTrackDistance(x, z) < 3.8) continue;
+      dummy.position.set(x, y + 3.8 + rng() * 2.4, z);
+      dummy.rotation.set((rng() - 0.5) * 0.18, rng() * Math.PI, (rng() - 0.5) * 0.18);
+      dummy.scale.set(1, 0.75 + rng() * 0.75, 1);
+      dummy.updateMatrix();
+      vines.setMatrixAt(vineCount++, dummy.matrix);
+    }
+    // Deep jungle & northern forest hanging lianas
+    for (let i = 0; i < 320 && vineCount < maxVines; i++) {
+      const x = -72 + rng() * 175;
+      const z = -152 + rng() * 92;
+      if (this.getFootpathDistance(x, z) < 2.0) continue;
+      if (Math.hypot(x - 20, z + 124) < 11 || Math.hypot(x + 36, z + 96) < 10) continue;
       const y = this.getHeightAt(x, z);
       if (y < this.waterY + 0.5) continue;
-      dummy.position.set(x, y + 3.4 + rng() * 2.2, z);
-      dummy.rotation.set((rng() - 0.5) * 0.14, rng() * Math.PI, (rng() - 0.5) * 0.14);
-      dummy.scale.set(1, 0.7 + rng() * 0.7, 1);
+      dummy.position.set(x, y + 3.6 + rng() * 2.4, z);
+      dummy.rotation.set((rng() - 0.5) * 0.16, rng() * Math.PI, (rng() - 0.5) * 0.16);
+      dummy.scale.set(1, 0.75 + rng() * 0.75, 1);
       dummy.updateMatrix();
       vines.setMatrixAt(vineCount++, dummy.matrix);
     }
@@ -1657,38 +2034,55 @@ export class SanctuaryWorld {
     this.scene.add(vines);
     this.instancedGroups.vines = { list: [vines], fullCount: vineCount };
 
-    // 3. Thick Undergrowth Bushes & Thorny Scrub (heavily concentrated in Deep Jungle!)
-    const maxBushes = 540;
+    // 3. Dense Leafy Fern Thickets & Thorny Jungle Shrubs (eliminates bare ground & blocks empty sightlines!)
+    const maxBushes = 900;
     const bushMat = new THREE.MeshStandardMaterial({
       map: this.pbr.foliageAlpha,
       alphaTest: 0.36,
       side: THREE.DoubleSide,
       roughness: 0.88,
     });
-    applyWindSway(bushMat, this.windUniform, 0.08, 0.7);
+    applyWindSway(bushMat, this.windUniform, 0.09, 0.72);
     const bushes = new THREE.InstancedMesh(clusterGeo, bushMat, maxBushes);
     bushes.receiveShadow = true;
 
     let bushCount = 0;
-    for (let i = 0; i < 1600 && bushCount < maxBushes; i++) {
-      const deepPick = bushCount > 240;
-      const x = deepPick ? -16 + rng() * 126 : (rng() - 0.5) * (this.worldSize - 32);
-      const z = deepPick ? -154 + rng() * 80 : (rng() - 0.5) * (this.worldSize - 32);
-      if (this.getTrackDistance(x, z) < 4.6) continue;
-      if (this.getFootpathDistance(x, z) < 2.3) continue;
-      if (Math.hypot(x + 8, z - 10) < 12) continue;
-      if (Math.hypot(x + 24, z - 56) < 12) continue;
-      if (Math.hypot(x - 20, z + 124) < 11) continue;
+    // 3A. Roadside dense fern & shrub border (~380)
+    for (let i = 0; i < 900 && bushCount < 380; i++) {
+      const p = this.trackSamples[Math.floor(rng() * this.trackSamples.length)];
+      const ang = rng() * Math.PI * 2;
+      const off = 4.2 + rng() * 9.5;
+      const x = p.x + Math.cos(ang) * off;
+      const z = p.z + Math.sin(ang) * off;
+      if (isClearZone(x, z, 4.1)) continue;
+      const y = this.getHeightAt(x, z);
+      if (y < this.waterY + 0.18) continue;
+      const s = 0.52 + rng() * 0.62;
+      dummy.position.set(x, y + 0.52 * s, z);
+      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+      dummy.scale.set(s * 1.25, s * 0.92, s * 1.25);
+      dummy.updateMatrix();
+      bushes.setMatrixAt(bushCount, dummy.matrix);
+      color.setHex(deepTints[Math.floor(rng() * deepTints.length)]).multiplyScalar(0.84);
+      bushes.setColorAt(bushCount, color);
+      bushCount++;
+    }
+    // 3B. Deep Jungle & Sanctuary Undergrowth Fill (~520)
+    for (let i = 0; i < 1800 && bushCount < maxBushes; i++) {
+      const deepPick = bushCount < 680;
+      const x = deepPick ? -82 + rng() * 194 : (rng() - 0.5) * (this.worldSize - 28);
+      const z = deepPick ? -156 + rng() * 102 : (rng() - 0.5) * (this.worldSize - 28);
+      if (isClearZone(x, z, 4.2)) continue;
       const y = this.getHeightAt(x, z);
       if (y < this.waterY + 0.16) continue;
 
-      const s = 0.45 + rng() * 0.52;
-      dummy.position.set(x, y + 0.48 * s, z);
+      const s = 0.48 + rng() * 0.65;
+      dummy.position.set(x, y + 0.5 * s, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(s * 1.18, s * 0.86, s * 1.18);
+      dummy.scale.set(s * 1.24, s * 0.9, s * 1.24);
       dummy.updateMatrix();
       bushes.setMatrixAt(bushCount, dummy.matrix);
-      color.setHex(deepPick ? deepTints[Math.floor(rng() * deepTints.length)] : canopyTints[Math.floor(rng() * canopyTints.length)]).multiplyScalar(0.8);
+      color.setHex(deepPick ? deepTints[Math.floor(rng() * deepTints.length)] : canopyTints[Math.floor(rng() * canopyTints.length)]).multiplyScalar(0.82);
       bushes.setColorAt(bushCount, color);
       bushCount++;
     }
@@ -1696,28 +2090,28 @@ export class SanctuaryWorld {
     this.scene.add(bushes);
     this.instancedGroups.bushes = { list: [bushes], fullCount: bushCount };
 
-    // 4. Mossy Fallen Rotting Logs & Displaced Boulders
-    const logGeo = new THREE.CylinderGeometry(0.26, 0.34, 4.2, 8);
+    // 4. Moss-Covered Fallen Tree Trunks & Mossy Granite Boulders lining trails
+    const logGeo = new THREE.CylinderGeometry(0.28, 0.36, 4.5, 8);
     logGeo.rotateZ(Math.PI / 2);
-    const rotLogs = new THREE.InstancedMesh(logGeo, trunkMat, 28);
+    const rotLogs = new THREE.InstancedMesh(logGeo, trunkMat, 64);
     let rlCount = 0;
-    for (let i = 0; i < 80 && rlCount < 28; i++) {
-      const x = -10 + rng() * 110;
-      const z = -150 + rng() * 72;
-      if (this.getFootpathDistance(x, z) < 3.4 || this.getTrackDistance(x, z) < 6.0) continue;
-      if (Math.hypot(x - 20, z + 124) < 12) continue;
+    for (let i = 0; i < 200 && rlCount < 64; i++) {
+      const x = -85 + rng() * 195;
+      const z = -150 + rng() * 190;
+      if (isClearZone(x, z, 5.4)) continue;
       const y = this.getHeightAt(x, z);
       if (y < this.waterY + 0.4) continue;
       dummy.position.set(x, y + 0.2, z);
-      dummy.rotation.set(0, rng() * Math.PI, 0.04);
-      dummy.scale.set(0.8 + rng() * 0.5, 0.8 + rng() * 0.4, 0.8 + rng() * 0.4);
+      dummy.rotation.set(0, rng() * Math.PI, 0.05);
+      dummy.scale.set(0.8 + rng() * 0.55, 0.8 + rng() * 0.4, 0.8 + rng() * 0.4);
       dummy.updateMatrix();
       rotLogs.setMatrixAt(rlCount++, dummy.matrix);
     }
     rotLogs.count = rlCount;
     this.scene.add(rotLogs);
+    this.instancedGroups.rotLogs = { list: [rotLogs], fullCount: rlCount };
 
-    const maxRocks = 135;
+    const maxRocks = 180;
     const rockGeo = this._createDisplacedBoulderGeometry(3.3);
     const rockMat = new THREE.MeshStandardMaterial({
       map: this.pbr.granite.map,
@@ -1729,12 +2123,10 @@ export class SanctuaryWorld {
     rocks.castShadow = true;
     rocks.receiveShadow = true;
     let rockCount = 0;
-    for (let i = 0; i < 450 && rockCount < maxRocks; i++) {
-      const x = (rng() - 0.5) * (this.worldSize - 38);
-      const z = (rng() - 0.5) * (this.worldSize - 38);
-      if (this.getTrackDistance(x, z) < 5.6 || this.getFootpathDistance(x, z) < 2.8) continue;
-      if (Math.hypot(x + 8, z - 10) < 14 || Math.hypot(x + 24, z - 56) < 13) continue;
-      if (Math.hypot(x - 20, z + 124) < 12) continue;
+    for (let i = 0; i < 650 && rockCount < maxRocks; i++) {
+      const x = (rng() - 0.5) * (this.worldSize - 32);
+      const z = (rng() - 0.5) * (this.worldSize - 32);
+      if (isClearZone(x, z, 5.2)) continue;
       const y = this.getHeightAt(x, z);
       if (y < this.waterY + 0.06) continue;
       const s = 0.55 + rng() * 1.45;
@@ -1751,47 +2143,48 @@ export class SanctuaryWorld {
     this.instancedGroups.rocks = { list: [rocks], fullCount: rockCount };
   }
 
+  // Tall Sri Lankan Mana / Illuk Wild Grass (1.2m–2.0m swaying blades!) — 1 single InstancedMesh draw call!
   _populateSwayingGrassField() {
     const rng = createRNG(7331);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
-    const p1 = new THREE.PlaneGeometry(0.95, 0.86);
-    p1.translate(0, 0.43, 0);
-    const p2 = new THREE.PlaneGeometry(0.95, 0.86);
+    const p1 = new THREE.PlaneGeometry(1.15, 1.35);
+    p1.translate(0, 0.67, 0);
+    const p2 = new THREE.PlaneGeometry(1.15, 1.35);
     p2.rotateY(Math.PI / 2);
-    p2.translate(0, 0.43, 0);
+    p2.translate(0, 0.67, 0);
     const tuftGeo = mergeGeometries([p1, p2]);
 
     const grassMat = new THREE.MeshStandardMaterial({
       map: this.pbr.grassAlpha,
-      alphaTest: 0.32,
+      alphaTest: 0.3,
       side: THREE.DoubleSide,
       roughness: 0.88,
     });
-    applyWindSway(grassMat, this.windUniform, 0.16, 1.25);
+    applyWindSway(grassMat, this.windUniform, 0.2, 1.18);
 
-    const maxGrass = 1850;
+    const maxGrass = 2100;
     const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, maxGrass);
     grassMesh.receiveShadow = true;
 
-    const grassTints = [0xcbe094, 0xbfd684, 0xdce29a, 0xa8c876, 0x8db866];
+    const grassTints = [0xbdd67e, 0xa8c66c, 0xcad686, 0x8fb55e, 0x769f4e];
     let count = 0;
 
-    // Roadside tufts (~800)
-    for (let i = 0; i < 1200 && count < 800; i++) {
+    // 1. Thick Roadside Tall Mana Grass verges (~850)
+    for (let i = 0; i < 1400 && count < 850; i++) {
       const sample = this.trackSamples[Math.floor(rng() * this.trackSamples.length)];
       const ang = rng() * Math.PI * 2;
-      const offset = 3.6 + rng() * 9.5;
+      const offset = 3.55 + rng() * 11.5;
       const x = sample.x + Math.cos(ang) * offset;
       const z = sample.z + Math.sin(ang) * offset;
-      if (this.getTrackDistance(x, z) < 3.55) continue;
+      if (this.getTrackDistance(x, z) < 3.45) continue;
       const y = this.getHeightAt(x, z);
       if (y < this.waterY + 0.12) continue;
-      const s = 0.65 + rng() * 0.85;
-      dummy.position.set(x, y - 0.05, z);
+      const s = 0.85 + rng() * 0.72; // 1.15m - 2.1m tall swaying Mana grass!
+      dummy.position.set(x, y - 0.08, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(s, s * (0.85 + rng() * 0.45), s);
+      dummy.scale.set(s, s * (0.95 + rng() * 0.55), s);
       dummy.updateMatrix();
       grassMesh.setMatrixAt(count, dummy.matrix);
       color.setHex(grassTints[Math.floor(rng() * grassTints.length)]);
@@ -1799,40 +2192,40 @@ export class SanctuaryWorld {
       count++;
     }
 
-    // Dense Wewa shoreline reeds (~450)
-    for (let i = 0; i < 650 && count < 1250; i++) {
+    // 2. Dense Wewa Shoreline Reeds & Marsh Grass (~450)
+    for (let i = 0; i < 700 && count < 1300; i++) {
       const ang = rng() * Math.PI * 2;
-      const dist = this.wewaRadius * (0.94 + rng() * 0.25);
+      const dist = this.wewaRadius * (0.92 + rng() * 0.28);
       const x = this.wewaCenter.x + Math.cos(ang) * dist;
       const z = this.wewaCenter.z + Math.sin(ang) * dist;
       const y = this.getHeightAt(x, z);
-      if (y < this.waterY - 0.18 || y > this.waterY + 1.2) continue;
-      const s = 0.95 + rng() * 1.1;
-      dummy.position.set(x, y - 0.05, z);
+      if (y < this.waterY - 0.18 || y > this.waterY + 1.35) continue;
+      const s = 1.0 + rng() * 0.85;
+      dummy.position.set(x, y - 0.06, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(s, s * 1.42, s);
+      dummy.scale.set(s, s * 1.45, s);
       dummy.updateMatrix();
       grassMesh.setMatrixAt(count, dummy.matrix);
-      color.setHex(0xb4d078);
+      color.setHex(0xa8c86e);
       grassMesh.setColorAt(count, color);
       count++;
     }
 
-    // Thick Deep-Jungle Ferns & Undergrowth Grass (~600)
-    for (let i = 0; i < 950 && count < maxGrass; i++) {
-      const x = -14 + rng() * 120;
-      const z = -152 + rng() * 78;
-      if (this.getFootpathDistance(x, z) < 1.5 || this.getTrackDistance(x, z) < 3.6) continue;
-      if (Math.hypot(x - 20, z + 124) < 9) continue;
+    // 3. Thick Deep-Jungle & Poacher Woods Tall Undergrowth Grass (~800)
+    for (let i = 0; i < 1400 && count < maxGrass; i++) {
+      const x = -88 + rng() * 204;
+      const z = -154 + rng() * 116;
+      if (this.getFootpathDistance(x, z) < 1.45 || this.getTrackDistance(x, z) < 3.5) continue;
+      if (Math.hypot(x - 20, z + 124) < 8.5 || Math.hypot(x + 36, z + 96) < 8.5) continue;
       const y = this.getHeightAt(x, z);
-      if (y < this.waterY + 0.15) continue;
-      const s = 0.8 + rng() * 0.95;
-      dummy.position.set(x, y - 0.05, z);
+      if (y < this.waterY + 0.14) continue;
+      const s = 0.88 + rng() * 0.82;
+      dummy.position.set(x, y - 0.08, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      dummy.scale.set(s, s * 1.15, s);
+      dummy.scale.set(s, s * 1.25, s);
       dummy.updateMatrix();
       grassMesh.setMatrixAt(count, dummy.matrix);
-      color.setHex(0x88b45c);
+      color.setHex(0x7ca852);
       grassMesh.setColorAt(count, color);
       count++;
     }
@@ -1840,6 +2233,69 @@ export class SanctuaryWorld {
     grassMesh.count = count;
     this.scene.add(grassMesh);
     this.instancedGroups.grass = { list: [grassMesh], fullCount: count };
+  }
+
+  // Subtle Golden Sunbeam / God-Ray Light Shafts slicing through the daytime jungle canopy!
+  _buildSunbeamGodRays() {
+    this.sunbeamGroup = new THREE.Group();
+    const beamGeo = new THREE.CylinderGeometry(0.45, 2.6, 18, 8, 1, true);
+    this.sunbeamMat = new THREE.MeshBasicMaterial({
+      color: 0xffe49a,
+      transparent: true,
+      opacity: 0.075,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const rng = createRNG(5512);
+    for (let i = 0; i < 18; i++) {
+      const sample = this.trackSamples[Math.floor((i / 18) * this.trackSamples.length)];
+      const bx = sample.x + (rng() - 0.5) * 10;
+      const bz = sample.z + (rng() - 0.5) * 10;
+      const by = this.getHeightAt(bx, bz);
+      const beam = new THREE.Mesh(beamGeo, this.sunbeamMat);
+      beam.position.set(bx, by + 7.5, bz);
+      beam.rotation.set(0.28, 0.3, -0.24);
+      this.sunbeamGroup.add(beam);
+    }
+    this.scene.add(this.sunbeamGroup);
+  }
+
+  // Dynamic Tropical Storm Rain Streak System (Mission 4 & Mission 5 Rescue!)
+  _buildStormRainSystem() {
+    this.rainCount = 640;
+    const positions = new Float32Array(this.rainCount * 6);
+    const rng = createRNG(9901);
+    this.rainDrops = [];
+
+    for (let i = 0; i < this.rainCount; i++) {
+      const ox = (rng() - 0.5) * 46;
+      const oy = rng() * 22;
+      const oz = (rng() - 0.5) * 46;
+      const speed = 20 + rng() * 9;
+      this.rainDrops.push({ ox, oy, oz, speed });
+      const b = i * 6;
+      positions[b] = ox;
+      positions[b + 1] = oy;
+      positions[b + 2] = oz;
+      positions[b + 3] = ox - 0.14;
+      positions[b + 4] = oy - 0.95;
+      positions[b + 5] = oz - 0.08;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0xaad2f2,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(geo, this.rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.scene.add(this.rainLines);
   }
 
   _buildSoaringBirds() {
@@ -1904,17 +2360,40 @@ export class SanctuaryWorld {
 
   toggleDayNight() {
     this.targetNight = this.targetNight > 0.5 ? 0 : 1;
+    if (this.targetNight > 0.5) this.targetSunrise = 0;
     return this.targetNight > 0.5;
+  }
+
+  setDayNight(isNight) {
+    this.targetNight = isNight ? 1 : 0;
+    if (isNight) this.targetSunrise = 0;
+  }
+
+  setStormMode(on) {
+    this.targetStorm = on ? 1 : 0;
+    if (on) {
+      this.targetNight = 1;
+      this.targetSunrise = 0;
+    }
+  }
+
+  setSunriseMode(on) {
+    this.targetSunrise = on ? 1 : 0;
+    if (on) {
+      this.targetNight = 0;
+      this.targetStorm = 0;
+    }
   }
 
   setQuality(level) {
     const isPerf = level === 'performance' || level === 'low';
     for (const key of Object.keys(this.instancedGroups)) {
       const grp = this.instancedGroups[key];
-      const r = key === 'grass' ? (isPerf ? 0.42 : 1.0) : isPerf ? 0.62 : 1.0;
+      const r = key === 'grass' ? (isPerf ? 0.45 : 1.0) : key === 'canopies' || key === 'trunks' ? (isPerf ? 0.65 : 1.0) : isPerf ? 0.55 : 1.0;
       const count = Math.floor(grp.fullCount * r);
       for (const m of grp.list) m.count = count;
     }
+    if (this.sunbeamGroup) this.sunbeamGroup.visible = !isPerf;
     const sz = isPerf ? 1024 : 2048;
     this.sunLight.castShadow = true;
     if (this.sunLight.shadow.mapSize.width !== sz) {
@@ -1930,14 +2409,22 @@ export class SanctuaryWorld {
     this.elapsed += dt;
     this.windUniform.value = this.elapsed;
 
-    const diff = this.targetNight - this.nightFactor;
-    if (Math.abs(diff) > 0.001) this.nightFactor += diff * Math.min(1, dt * 2.1);
-    else this.nightFactor = this.targetNight;
+    const diffN = this.targetNight - this.nightFactor;
+    this.nightFactor = Math.abs(diffN) > 0.001 ? this.nightFactor + diffN * Math.min(1, dt * 1.8) : this.targetNight;
+
+    const diffS = this.targetStorm - this.stormFactor;
+    this.stormFactor = Math.abs(diffS) > 0.001 ? this.stormFactor + diffS * Math.min(1, dt * 1.4) : this.targetStorm;
+
+    const diffR = this.targetSunrise - this.sunriseFactor;
+    this.sunriseFactor = Math.abs(diffR) > 0.001 ? this.sunriseFactor + diffR * Math.min(1, dt * 0.85) : this.targetSunrise;
+
     const n = this.nightFactor;
+    const st = this.stormFactor;
+    const sr = this.sunriseFactor;
 
-    this._updateSkySunPosition(n);
+    this._updateSkySunPosition(n, sr);
 
-    // Smooth dappled Deep-Jungle atmosphere haze when hiking under dense canopy
+    // Smooth dappled Deep-Jungle atmosphere haze when stepping off-road into Dense Jungle!
     const targetDJ = focusPosition ? this.getDeepJungleFactorAt(focusPosition.x, focusPosition.z) : 0;
     this.deepJungleFactor += (targetDJ - this.deepJungleFactor) * Math.min(1, dt * 2.2);
     const dj = this.deepJungleFactor;
@@ -1945,7 +2432,7 @@ export class SanctuaryWorld {
     if (focusPosition) {
       this.sunLight.position.set(
         focusPosition.x + this.sunVector.x * 95,
-        Math.max(22, this.sunVector.y * 95 + 16),
+        Math.max(18, this.sunVector.y * 95 + 16),
         focusPosition.z + this.sunVector.z * 95
       );
       this.sunLight.target.position.set(focusPosition.x, focusPosition.y, focusPosition.z);
@@ -1954,22 +2441,75 @@ export class SanctuaryWorld {
       this.nightDome.position.set(focusPosition.x, 0, focusPosition.z);
     }
 
-    // Fog blends golden-hour haze -> dappled deep-jungle green mist -> moonlit night mist
-    const dayFog = new THREE.Color(0xdec49b).lerp(new THREE.Color(0x526b4e), dj * 0.65);
-    this.fog.color.copy(dayFog).lerp(new THREE.Color(0x091622), n);
-    this.fog.density = 0.0046 + dj * 0.0052 + n * 0.0064;
+    // Dynamic Fog: Golden Day -> Lush Deep-Jungle Mist -> Stormy Dark Night -> Rose-Gold Dawn Sunrise!
+    const dayFog = new THREE.Color(0xdec49b).lerp(new THREE.Color(0x3a583c), dj * 0.72);
+    const nightFog = new THREE.Color(0x091622).lerp(new THREE.Color(0x061019), st);
+    const sunriseFog = new THREE.Color(0xf6b974);
+    this.fog.color.copy(dayFog).lerp(nightFog, n).lerp(sunriseFog, sr * 0.78);
+    this.fog.density = 0.0056 + dj * 0.0068 + n * 0.0062 + st * 0.0055 - sr * 0.0014;
 
-    this.sunLight.intensity = (2.35 - dj * 0.55) * (1 - smoothstep(0.0, 0.78, n));
-    this.moonLight.intensity = 0.65 * smoothstep(0.2, 0.9, n);
+    this.sunLight.color.setHex(0xffcf88).lerp(new THREE.Color(0xff9c4a), sr);
+    this.sunLight.intensity = (2.35 - dj * 0.55 + sr * 0.55) * (1 - smoothstep(0.0, 0.78, n)) * (1 - st * 0.55);
+    this.moonLight.intensity = 0.65 * smoothstep(0.2, 0.9, n) * (1 - st * 0.45);
 
-    this.hemiLight.color.setHex(0xc2dff8).lerp(new THREE.Color(0x6b9468), dj * 0.45).lerp(new THREE.Color(0x284768), n);
+    this.hemiLight.color
+      .setHex(0xc2dff8)
+      .lerp(new THREE.Color(0x5b885b), dj * 0.5)
+      .lerp(new THREE.Color(0x284768), n)
+      .lerp(new THREE.Color(0xffcf94), sr * 0.65);
     this.hemiLight.groundColor.setHex(0x6c5739).lerp(new THREE.Color(0x0c1612), n);
-    this.hemiLight.intensity = 0.88 * (1 - n) + 0.36 * n;
+    this.hemiLight.intensity = 0.88 * (1 - n) + 0.36 * n + sr * 0.22;
 
     this.nightDomeMat.opacity = smoothstep(0.28, 0.92, n);
-    this.moonDisc.material.opacity = smoothstep(0.3, 0.9, n);
+    this.moonDisc.material.opacity = smoothstep(0.3, 0.9, n) * (1 - st * 0.8);
     this.moonDisc.position.y = 14 + n * 118;
-    this.starMat.opacity = smoothstep(0.35, 0.95, n) * 0.94;
+    this.starMat.opacity = smoothstep(0.35, 0.95, n) * 0.94 * (1 - st * 0.85);
+
+    // Subtle Golden Sunbeams slicing through daytime jungle canopy
+    if (this.sunbeamMat) {
+      const beamVis = (1 - n) * (1 - st) * (0.055 + sr * 0.065);
+      this.sunbeamMat.opacity = Math.max(0, beamVis);
+    }
+
+    // Update Tropical Storm Rain Streaks around camera/player!
+    if (this.rainLines) {
+      this.rainLines.visible = st > 0.04;
+      if (this.rainLines.visible && focusPosition) {
+        this.rainMat.opacity = Math.min(0.48, st * 0.48);
+        const pos = this.rainLines.geometry.attributes.position;
+        for (let i = 0; i < this.rainCount; i++) {
+          const d = this.rainDrops[i];
+          d.oy -= d.speed * dt;
+          if (d.oy < -1.0) d.oy = 21.0;
+          const x = focusPosition.x + d.ox;
+          const y = focusPosition.y + d.oy;
+          const z = focusPosition.z + d.oz;
+          const b = i * 6;
+          pos.array[b] = x;
+          pos.array[b + 1] = y;
+          pos.array[b + 2] = z;
+          pos.array[b + 3] = x - 0.16;
+          pos.array[b + 4] = y - 1.05;
+          pos.array[b + 5] = z - 0.08;
+        }
+        pos.needsUpdate = true;
+      }
+    }
+
+    // Subtle talking / idle animations for Story NPCs!
+    for (const key of Object.keys(this.npcs)) {
+      const npc = this.npcs[key];
+      if (!npc || !npc.head) continue;
+      if (npc.talking) {
+        npc.head.rotation.x = Math.sin(this.elapsed * 5.8) * 0.12;
+        npc.head.rotation.y = Math.sin(this.elapsed * 2.6) * 0.16;
+        if (npc.leftArm) npc.leftArm.rotation.x = -0.45 + Math.sin(this.elapsed * 4.4) * 0.28;
+      } else {
+        npc.head.rotation.x *= Math.max(0, 1 - dt * 5);
+        npc.head.rotation.y = Math.sin(this.elapsed * 0.8) * 0.08;
+        if (npc.leftArm) npc.leftArm.rotation.x *= Math.max(0, 1 - dt * 5);
+      }
+    }
 
     for (const item of this.nightLanterns) {
       item.light.intensity = item.maxIntensity * smoothstep(0.25, 0.85, n);

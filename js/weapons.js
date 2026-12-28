@@ -258,7 +258,7 @@ export class WeaponSystem {
     }
   }
 
-  fire({ wildlife, loggers, onCameraNudge }) {
+  fire({ wildlife, loggers, poachers, onCameraNudge }) {
     if (this.player.inJeep || this.reloading || this.fireCooldown > 0) return;
     if (this.activeSlot === 1) return;
 
@@ -267,7 +267,7 @@ export class WeaponSystem {
         this.startReload();
         return;
       }
-      this._fireServicePistol(wildlife, loggers, onCameraNudge);
+      this._fireServicePistol(wildlife, loggers, poachers, onCameraNudge);
     } else if (this.activeSlot === 3) {
       if (this.aliWediLoaded <= 0) {
         this.startReload();
@@ -305,9 +305,9 @@ export class WeaponSystem {
     this.smokePuffs.push({ mesh, age: 0, maxAge: 0.55 });
   }
 
-  // Soft Aim-Assist scanner: finds active fleeing/working logger within 45m & 11-degree cone of center aim
-  findAimAssistTarget(loggers) {
-    if (this.player.inJeep || this.activeSlot !== 2 || !loggers) return null;
+  // Soft Aim-Assist scanner: locks onto active Loggers OR Armed Poachers within 45m & 11-deg cone!
+  findAimAssistTarget(loggers, poachers = null) {
+    if (this.player.inJeep || this.activeSlot !== 2) return null;
     const camPos = new THREE.Vector3();
     const camDir = new THREE.Vector3();
     this.camera.getWorldPosition(camPos);
@@ -317,22 +317,31 @@ export class WeaponSystem {
     let best = null;
     let bestDot = cosMaxAngle;
 
-    for (const lg of loggers.loggers) {
-      if (lg.state !== 'fleeing' && lg.state !== 'working') continue;
-      const targetTorso = lg.root.position.clone().add(new THREE.Vector3(0, 1.12, 0));
+    const candidates = [];
+    if (loggers?.loggers) {
+      for (const lg of loggers.loggers) {
+        if (lg.state === 'fleeing' || lg.state === 'working') candidates.push(lg);
+      }
+    }
+    if (poachers?.getTargetableActors) {
+      for (const p of poachers.getTargetableActors()) candidates.push(p);
+    }
+
+    for (const actor of candidates) {
+      const targetTorso = actor.root.position.clone().add(new THREE.Vector3(0, 1.12, 0));
       const toTarget = targetTorso.clone().sub(camPos);
       const dist = toTarget.length();
       if (dist > 45 || dist < 0.8) continue;
       const dot = toTarget.normalize().dot(camDir);
       if (dot > bestDot) {
         bestDot = dot;
-        best = { logger: lg, torsoPos: targetTorso };
+        best = { actor, torsoPos: targetTorso };
       }
     }
     return best;
   }
 
-  _fireServicePistol(wildlife, loggers, onCameraNudge) {
+  _fireServicePistol(wildlife, loggers, poachers, onCameraNudge) {
     this.pistolMag--;
     this.fireCooldown = 0.25;
     this.recoilAmount = 1.0;
@@ -350,7 +359,7 @@ export class WeaponSystem {
     // 1. WILDLIFE PROTECTION RULE: Check if aiming/shooting at Elephant or Spotted Deer!
     if (wildlife && wildlife.checkRayHitsWildlife(ray, 55)) {
       if (this.wildlifeWarnCooldown <= 0) {
-        this.voice.say('event_wildlife_warn', { interrupt: true });
+        this.voice.say('m1_warn_pistol', { interrupt: true });
         this.wildlifeWarnCooldown = 6.5;
       }
       this._spawnTracer(muzzlePos, ray.origin.clone().addScaledVector(ray.direction, 18), 0xff6655);
@@ -359,23 +368,24 @@ export class WeaponSystem {
     }
 
     // 2. Soft Aim-Assist Magnetization (within 11-deg cone & 45m!)
-    const locked = this.findAimAssistTarget(loggers);
+    const locked = this.findAimAssistTarget(loggers, poachers);
     if (locked) {
       const aimDir = locked.torsoPos.clone().sub(ray.origin).normalize();
       ray.direction.copy(aimDir);
       if (onCameraNudge) onCameraNudge(locked.torsoPos);
     }
 
-    // 3. Check Illegal Loggers hit!
+    // 3. Check Illegal Loggers OR Armed Poachers hit!
     let endPoint = ray.origin.clone().addScaledVector(ray.direction, 58);
-    if (loggers) {
-      const hitInfo = loggers.checkBulletHit(ray, 68);
-      if (hitInfo) {
-        endPoint = hitInfo.point;
-        this._spawnSmokePuff(hitInfo.point, 0.22);
-        this.hud.flashHitmarker();
-        this.audio.playHitmarker();
-      }
+    let hitInfo = loggers ? loggers.checkBulletHit(ray, 68) : null;
+    if (!hitInfo && poachers) {
+      hitInfo = poachers.checkBulletHit(ray, 68);
+    }
+    if (hitInfo) {
+      endPoint = hitInfo.point;
+      this._spawnSmokePuff(hitInfo.point, 0.22);
+      this.hud.flashHitmarker();
+      this.audio.playHitmarker();
     }
 
     this._spawnTracer(muzzlePos, endPoint, 0xffe48a);
@@ -477,11 +487,11 @@ export class WeaponSystem {
     this.tracers.push({ line, age: 0, maxAge: 0.08 });
   }
 
-  update(dt, { wildlife, loggers }) {
+  update(dt, { wildlife, loggers, poachers }) {
     this._syncHeldModels();
 
     // Update live Soft Aim-Assist lock reticle indicator for mobile & desktop
-    this.lockedLogger = this.findAimAssistTarget(loggers);
+    this.lockedLogger = this.findAimAssistTarget(loggers, poachers);
     this.hud.setAimLocked(Boolean(this.lockedLogger));
 
     if (this.fireCooldown > 0) this.fireCooldown -= dt;

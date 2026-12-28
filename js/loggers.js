@@ -220,7 +220,7 @@ export class IllegalLoggersManager {
 
     if (this.areAllArrested() && !this.allArrestedAnnounced) {
       this.allArrestedAnnounced = true;
-      this.voice.say('step4_all_arrested', { interrupt: true });
+      this.voice.say('m3_arrested', { interrupt: true });
     }
     return true;
   }
@@ -311,8 +311,8 @@ export class IllegalLoggersManager {
         lg.marker.visible = true;
       }
     }
-    this.voice.say('step4_loggers_spotted', { interrupt: true });
-    this.voice.say('event_logger_shout', { interrupt: false });
+    this.voice.say('m3_spotted', { interrupt: true });
+    this.voice.say('m3_logger_shout', { interrupt: false });
   }
 
   getChainsawIntensity(focusPos) {

@@ -52,7 +52,7 @@ export class WildlifeOfficer {
   }
 
   async _trySwapOptionalGLB() {
-    const gltf = await tryLoadOptionalGLB('assets/models/officer.glb');
+    const gltf = await tryLoadOptionalGLB('./assets/models/officer.glb');
     if (!gltf) return;
     this.customModel = gltf.scene;
     // Normalize height ~1.78m and swap cleanly into bodyGroup

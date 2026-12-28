@@ -1,0 +1,12 @@
+# Local Python & Node temporary clutter
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+node_modules/
+.DS_Store
+Thumbs.db
+apps-script/.clasp.json
+
+# NOTE: Do NOT ignore assets/, *.mp3, *.png, or data/ — they are required for GitHub Pages!

@@ -9,9 +9,10 @@
 
   <!-- Open Graph / WhatsApp / Facebook Link Preview -->
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://wdjanuradha.github.io/Vana_Rakshaka_Mission_Kavantissa/" />
   <meta property="og:title" content="වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම | 3D Sri Lankan Wildlife Game" />
   <meta property="og:description" content="වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් අල්ලන්න, කාවන්තිස්ස ඇතා බේරාගන්න! ෆෝන් එකෙන් කෙලින්ම ප්ලේ කරන්න." />
-  <meta property="og:image" content="./assets/og-preview.png" />
+  <meta property="og:image" content="https://wdjanuradha.github.io/Vana_Rakshaka_Mission_Kavantissa/assets/og-preview.png?v=2.0" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
@@ -19,13 +20,13 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="වනරක්ෂක: කාවන්තිස්ස උපහාර මෙහෙයුම | 3D Sri Lankan Wildlife Game" />
   <meta name="twitter:description" content="වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් අල්ලන්න, කාවන්තිස්ස ඇතා බේරාගන්න! ෆෝන් එකෙන් කෙලින්ම ප්ලේ කරන්න." />
-  <meta name="twitter:image" content="./assets/og-preview.png" />
+  <meta name="twitter:image" content="https://wdjanuradha.github.io/Vana_Rakshaka_Mission_Kavantissa/assets/og-preview.png?v=2.0" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="./style.css?v=2.0" />
 
   <script type="importmap">
     {
@@ -71,6 +72,52 @@
     <div id="hitmarker" class="hitmarker hidden">✕</div>
     <div id="aim-lock-label" class="aim-lock-label hidden">🎯 ඉලක්කය ලොක් විය</div>
   </div>
+
+  <!-- Cinema Cutscene Letterbox Overlay (Director's Cut v2.0) -->
+  <div id="cutscene-overlay" class="cutscene-overlay hidden" aria-live="polite">
+    <div class="cutscene-bar cutscene-bar-top">
+      <span class="cutscene-badge">🎬 වනරක්ෂක · DIRECTOR'S CUT</span>
+      <button id="btn-cutscene-skip" class="cutscene-skip-btn" type="button">මඟහරින්න ⏭️ (Skip)</button>
+    </div>
+    <div class="cutscene-bar cutscene-bar-bottom">
+      <div class="cutscene-speaker" id="cutscene-speaker">🎖️ ජ්‍යෙෂ්ඨ නිලධාරී</div>
+      <p class="cutscene-sub-si" id="cutscene-sub-si"></p>
+      <p class="cutscene-sub-en" id="cutscene-sub-en"></p>
+    </div>
+  </div>
+
+  <!-- Compact Collapsible 4x4 Jeep Retro Cassette / Radio Player (📻) -->
+  <section id="cassette-deck" class="hud-layer cassette-deck hidden" aria-label="4x4 Jeep Cassette Radio Player">
+    <div class="cassette-top">
+      <div class="cassette-reels" aria-hidden="true">
+        <span class="cassette-reel">◎</span>
+        <span class="cassette-reel">◎</span>
+      </div>
+      <div class="cassette-title" id="cassette-track-title">Tape 1: වනාන්තර සංගීතය</div>
+      <label class="cassette-power-wrap" title="Music ON/OFF">
+        <input id="cassette-power" type="checkbox" class="glass-toggle mini-toggle" checked />
+      </label>
+      <button id="btn-cassette-close" class="cassette-close-btn" type="button" aria-label="Close">✕</button>
+    </div>
+
+    <div class="cassette-controls">
+      <button id="btn-cassette-prev" class="cas-btn" type="button" title="Previous Tape">⏮️</button>
+      <button id="btn-cassette-play" class="cas-btn play" type="button" title="Play / Pause Tape">▶️</button>
+      <button id="btn-cassette-next" class="cas-btn" type="button" title="Next Tape">⏭️</button>
+
+      <label class="cas-upload-btn" title="Load MP3 from device">
+        📂 මගේ සින්දුව
+        <input id="cassette-file-input" type="file" accept="audio/*" hidden />
+      </label>
+
+      <input id="cassette-volume" type="range" min="0" max="1" step="0.05" value="0.55" class="cas-vol-slider" title="Music Volume" />
+    </div>
+
+    <div class="cassette-url-row">
+      <input id="cassette-url-input" type="url" class="cas-url-input" placeholder="🔗 MP3 / Online Radio Link..." />
+      <button id="btn-cassette-url-play" class="cas-btn small" type="button" title="Play Stream">▶</button>
+    </div>
+  </section>
 
   <!-- Floating Score & Hit Popups -->
   <div id="score-popups" class="hud-layer" aria-hidden="true"></div>
@@ -183,6 +230,28 @@
           <span>🏆</span>
           <span data-i18n="lblTop20">Top 20</span>
         </button>
+
+        <button id="btn-drawer-radio" class="drawer-tile" type="button">
+          <span>📻</span>
+          <span data-i18n="lblJeepRadio">ජීප් කැසට්</span>
+        </button>
+
+        <button id="btn-test-voice" class="drawer-tile" type="button">
+          <span>🎙️</span>
+          <span data-i18n="lblTestVoice">වොයිස් පරීක්ෂාව</span>
+        </button>
+      </div>
+
+      <!-- 5-Mission Select Strip (Auto-Saved Campaign) -->
+      <div class="drawer-missions-block">
+        <div class="drawer-section-label" data-i18n="lblMissionSelect">🗺️ මෙහෙයුම් තෝරන්න (Missions 1–5)</div>
+        <div class="mission-select-grid" id="mission-select-grid">
+          <button class="ms-btn active" data-mission="1" type="button">M1<small>මුර සංචාරය</small></button>
+          <button class="ms-btn" data-mission="2" type="button">M2<small>ගැමි පැල</small></button>
+          <button class="ms-btn" data-mission="3" type="button">M3<small>දැව වැටලීම</small></button>
+          <button class="ms-btn" data-mission="4" type="button">M4<small>රාත්‍රී වැටලීම</small></button>
+          <button class="ms-btn" data-mission="5" type="button">M5<small>කාවන්තිස්ස</small></button>
+        </div>
       </div>
 
       <!-- Clean View (Hide HUD) Switch -->
@@ -304,12 +373,15 @@
           <span class="t-icon">🔄</span>
         </button>
 
-        <!-- Driving Jeep ONLY: Headlights & Horn -->
+        <!-- Driving Jeep ONLY: Headlights, Horn & Cassette Radio -->
         <button id="touch-headlights" class="touch-btn hidden" type="button" aria-label="Headlights">
           <span class="t-icon">💡</span>
         </button>
         <button id="touch-horn" class="touch-btn hidden" type="button" aria-label="Horn">
           <span class="t-icon">📯</span>
+        </button>
+        <button id="touch-radio" class="touch-btn hidden" type="button" aria-label="Jeep Cassette Radio">
+          <span class="t-icon">📻</span>
         </button>
 
         <!-- Always compact Camera Toggle -->
@@ -405,7 +477,7 @@
       </div>
 
       <p class="start-desc" data-i18n="startDesc">
-        වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් අල්ලලා පොලිසියට භාර දෙන්න, හොර විදුලි වැටෙන් කාවන්තිස්ස දළ ඇතා බේරාගන්න!
+        වනජීවී නිලධාරියෙක් වී 4x4 ජීප් එකෙන් ඝන කැලේ මුර සංචාරය කරන්න, හොර දැව ජාවාරම්කරුවන් සහ රාත්‍රී දඩයක්කරුවන් අල්ලන්න, පශු වෛද්‍ය කණ්ඩායමත් එක්ක වෙඩි වැදුණු කාවන්තිස්ස දළ ඇතා බේරාගන්න!
       </p>
 
       <div class="name-input-wrap">
@@ -442,6 +514,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="./js/main.js?v=2.0"></script>
 </body>
 </html>

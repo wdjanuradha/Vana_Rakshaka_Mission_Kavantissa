@@ -394,13 +394,13 @@ export class WildlifeManager {
       el.leftEar.rotation.y = 0.62 + Math.sin(this.elapsed * 2.2) * 0.25;
       el.rightEar.rotation.y = -0.62 - Math.sin(this.elapsed * 2.2) * 0.25;
 
-      // Face approaching player & trigger dramatic trumpet + charge!
-      if (!inJeep && distToPlayer < 21) {
+      // Trigger dramatic trumpet + voice alert when approaching on road OR on foot!
+      if (distToPlayer < 26) {
         el.state = 'charging';
         this.audio.playElephantTrumpet();
         if (!el.announced) {
           el.announced = true;
-          this.voice.say('event_elephant', { interrupt: true });
+          this.voice.say('m1_elephant', { interrupt: true });
           this.lore?.trigger('elephant');
         }
       }
@@ -472,7 +472,7 @@ export class WildlifeManager {
 
       if (!inJeep && !dr.announced && dDist < 13.5) {
         dr.announced = true;
-        this.voice.say('event_deer', { interrupt: false });
+        this.voice.say('m2_deer', { interrupt: false });
       }
     } else if (dr.state === 'rescued' && dr.group.visible) {
       dr.runTimer += dt;

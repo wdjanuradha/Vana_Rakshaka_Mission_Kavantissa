@@ -602,10 +602,116 @@ export function createDustPuffTexture() {
   return toTexture(c, { srgb: true, wrap: THREE.ClampToEdgeWrapping });
 }
 
-// Future-proof optional GLB loader: seamlessly swaps in custom .glb models if placed under assets/models/
+// High-craft wrinkled Sri Lankan elephant hide PBR (dark charcoal-grey with deep organic creases)
+export function createElephantSkinPBR() {
+  const size = 256;
+  const cAlb = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxA = cAlb.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const rng = makeRNG(9421);
+
+  ctxA.fillStyle = '#474340';
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#868686';
+  ctxB.fillRect(0, 0, size, size);
+
+  // Subtle dusty earth blotches & mottled hide tone
+  for (let i = 0; i < 650; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 2 + rng() * 10;
+    const warm = rng() > 0.65;
+    ctxA.fillStyle = warm ? 'rgba(92, 81, 68, 0.22)' : 'rgba(42, 40, 39, 0.26)';
+    ctxA.beginPath();
+    ctxA.arc(x, y, r, 0, Math.PI * 2);
+    ctxA.fill();
+  }
+
+  // Intersecting deep leathery elephant skin wrinkles
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const len = 8 + rng() * 26;
+    const ang = (rng() > 0.35 ? 0 : Math.PI * 0.5) + (rng() - 0.5) * 0.65;
+    const x2 = x + Math.cos(ang) * len;
+    const y2 = y + Math.sin(ang) * len;
+
+    ctxA.strokeStyle = 'rgba(26, 24, 22, 0.45)';
+    ctxA.lineWidth = 1.0 + rng() * 1.4;
+    ctxA.beginPath();
+    ctxA.moveTo(x, y);
+    ctxA.lineTo(x2, y2);
+    ctxA.stroke();
+
+    ctxB.strokeStyle = 'rgba(28, 28, 28, 0.72)';
+    ctxB.lineWidth = 1.5 + rng() * 1.6;
+    ctxB.beginPath();
+    ctxB.moveTo(x, y);
+    ctxB.lineTo(x2, y2);
+    ctxB.stroke();
+
+    // Raised crease ridge highlight
+    ctxB.strokeStyle = 'rgba(210, 210, 210, 0.35)';
+    ctxB.lineWidth = 1.0;
+    ctxB.beginPath();
+    ctxB.moveTo(x + 1.2, y + 1.2);
+    ctxB.lineTo(x2 + 1.2, y2 + 1.2);
+    ctxB.stroke();
+  }
+
+  return {
+    map: toTexture(cAlb, { srgb: true, repeat: 3 }),
+    bumpMap: toTexture(cBump, { srgb: false, repeat: 3 }),
+  };
+}
+
+// Woven Sri Lankan cadjan/thatch roof texture for Village Chena Watchhut (පැල)
+export function createThatchPBR() {
+  const size = 256;
+  const cAlb = makeCanvas(size, size);
+  const cBump = makeCanvas(size, size);
+  const ctxA = cAlb.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+  const rng = makeRNG(7711);
+
+  ctxA.fillStyle = '#7e6338';
+  ctxA.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#808080';
+  ctxB.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 900; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const h = 14 + rng() * 28;
+    const shade = Math.floor((rng() - 0.5) * 44);
+    ctxA.strokeStyle = `rgb(${128 + shade}, ${100 + Math.floor(shade * 0.8)}, ${54 + Math.floor(shade * 0.5)})`;
+    ctxA.lineWidth = 1.5 + rng() * 1.8;
+    ctxA.beginPath();
+    ctxA.moveTo(x, y);
+    ctxA.lineTo(x + (rng() - 0.5) * 5, y + h);
+    ctxA.stroke();
+
+    const bv = Math.floor(128 + shade * 1.8);
+    ctxB.strokeStyle = `rgb(${bv},${bv},${bv})`;
+    ctxB.lineWidth = 2;
+    ctxB.beginPath();
+    ctxB.moveTo(x, y);
+    ctxB.lineTo(x + (rng() - 0.5) * 5, y + h);
+    ctxB.stroke();
+  }
+
+  return {
+    map: toTexture(cAlb, { srgb: true, repeat: 3 }),
+    bumpMap: toTexture(cBump, { srgb: false, repeat: 3 }),
+  };
+}
+
+// Future-proof optional GLB loader: seamlessly swaps in custom .glb models if placed under ./assets/models/
 const _gltfLoader = new GLTFLoader();
 
 export async function tryLoadOptionalGLB(url) {
+  if (!window.VR_ENABLE_CUSTOM_GLB) return null;
   try {
     const res = await fetch(url, { method: 'HEAD' });
     if (!res.ok) return null;

@@ -14,6 +14,7 @@ export class JungleAudio {
     this.deepJungleFactor = 0;
     this.windGain = null;
     this.cicadaGain = null;
+    this.rainGain = null;
 
     // Engine nodes
     this.engineGain = null;
@@ -57,6 +58,7 @@ export class JungleAudio {
     this.noiseBuffer = this._createNoiseBuffer(2.5);
 
     this._setupWindBed();
+    this._setupRainBed();
     this._setupCicadaBed();
     this._setupChainsawSynth();
     this._setupEngineSynth();
@@ -116,6 +118,30 @@ export class JungleAudio {
     src.connect(filter);
     filter.connect(this.windGain);
     this.windGain.connect(this.masterGain);
+    src.start();
+  }
+
+  // Storm rain shower bed for Mission 4 & Mission 5 rescue
+  _setupRainBed() {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 950;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 5200;
+
+    this.rainGain = this.ctx.createGain();
+    this.rainGain.gain.value = 0.0;
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(this.rainGain);
+    this.rainGain.connect(this.masterGain);
     src.start();
   }
 
@@ -416,6 +442,50 @@ export class JungleAudio {
     osc2.stop(now + 1.0);
   }
 
+  // Soft low distressed elephant rumble when Kavantissa is wounded
+  playElephantRumble() {
+    if (!this.initialized || !this.ctx || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(66, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 1.15);
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 170;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.25);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 1.3);
+  }
+
+  // Distant echoing poacher rifle blast in the stormy night (Mission 4 alert)
+  playDistantGunshot() {
+    if (!this.initialized || !this.ctx || !this.enabled || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(980, now);
+    lp.frequency.exponentialRampToValueAtTime(160, now + 1.1);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.45, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.masterGain);
+    src.start(now, 0.2, 1.25);
+  }
+
   playArrestClick() {
     if (!this.initialized || !this.ctx || !this.enabled) return;
     const now = this.ctx.currentTime;
@@ -654,6 +724,7 @@ export class JungleAudio {
   update(dt, {
     nightFactor = 0,
     deepJungleFactor = 0,
+    stormFactor = 0,
     chainsawIntensity = 0,
     inJeep = false,
     jeepSpeedRatio = 0,
@@ -665,10 +736,15 @@ export class JungleAudio {
     this.deepJungleFactor = deepJungleFactor;
     const now = this.ctx.currentTime;
 
-    // Wind & rustling leaves (richer inside deep jungle)
+    // Wind & rustling leaves (richer inside deep jungle & storm)
     if (this.windGain) {
-      const targetWind = 0.14 + deepJungleFactor * 0.09 - nightFactor * 0.03;
+      const targetWind = 0.14 + deepJungleFactor * 0.09 + stormFactor * 0.1 - nightFactor * 0.03;
       this.windGain.gain.setTargetAtTime(targetWind, now, 0.25);
+    }
+
+    // Tropical storm rain shower bed
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(stormFactor * 0.22, now, 0.45);
     }
 
     // Deep-jungle daytime cicada shimmer chorus

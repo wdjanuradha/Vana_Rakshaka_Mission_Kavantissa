@@ -39,6 +39,7 @@ export class SurvivalHUD {
     this.elTouchReload = document.getElementById('touch-reload');
     this.elTouchHeadlights = document.getElementById('touch-headlights');
     this.elTouchHorn = document.getElementById('touch-horn');
+    this.elTouchRadio = document.getElementById('touch-radio');
     this.elTouchExitJeep = document.getElementById('touch-exit-jeep');
     this.elTouchJumpIcon = document.getElementById('touch-jump-icon');
 
@@ -159,15 +160,17 @@ export class SurvivalHUD {
       this.elTouchFire?.classList.add('hidden');
       this.elTouchReload?.classList.add('hidden');
 
-      // SHOW ONLY Driving controls: Brake, Headlights, Horn, Exit Jeep (plus Camera)
+      // SHOW ONLY Driving controls: Brake, Headlights, Horn, Radio, Exit Jeep (plus Camera)
       this.elTouchHeadlights?.classList.remove('hidden');
       this.elTouchHorn?.classList.remove('hidden');
+      this.elTouchRadio?.classList.remove('hidden');
       this.elTouchExitJeep?.classList.remove('hidden');
       if (this.elTouchJumpIcon) this.elTouchJumpIcon.textContent = '🛑';
     } else {
       // On Foot: HIDE Driving controls
       this.elTouchHeadlights?.classList.add('hidden');
       this.elTouchHorn?.classList.add('hidden');
+      this.elTouchRadio?.classList.add('hidden');
       this.elTouchExitJeep?.classList.add('hidden');
       if (this.elTouchJumpIcon) this.elTouchJumpIcon.textContent = '⬆️';
 

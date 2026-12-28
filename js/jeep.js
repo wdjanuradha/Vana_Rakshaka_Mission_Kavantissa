@@ -60,7 +60,7 @@ export class WildlifePatrolJeep {
   }
 
   async _trySwapOptionalGLB() {
-    const loaded = await loadOptionalModel('assets/models/jeep.glb', {
+    const loaded = await loadOptionalModel('./assets/models/jeep.glb', {
       targetLength: 4.4,
       groundToZero: true,
     });

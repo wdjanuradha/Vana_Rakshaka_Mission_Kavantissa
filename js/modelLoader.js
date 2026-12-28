@@ -21,11 +21,13 @@ gltfLoader.setDRACOLoader(dracoLoader);
  * @returns {Promise<{ scene: THREE.Group, animations: THREE.AnimationClip[] } | null>}
  */
 export async function loadOptionalModel(url, { targetHeight = null, targetLength = null, groundToZero = true } = {}) {
+  if (!window.VR_ENABLE_CUSTOM_GLB) return null;
   try {
-    const head = await fetch(url, { method: 'HEAD' });
+    const safeUrl = url.startsWith('./') || url.startsWith('http') ? url : `./${url.replace(/^\/+/, '')}`;
+    const head = await fetch(safeUrl, { method: 'HEAD' });
     if (!head.ok) return null;
 
-    const gltf = await gltfLoader.loadAsync(url);
+    const gltf = await gltfLoader.loadAsync(safeUrl);
     const root = gltf.scene;
 
     root.traverse((obj) => {
